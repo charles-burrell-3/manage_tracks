@@ -227,13 +227,14 @@
 {% endmacro %}
 
 
-{% macro process_progress_widget(start_url, status_url_template, tracks_url) %}
+{% macro process_progress_widget(start_url, status_url_template, tracks_url, report_url_template="") %}
   <div
     id="processProgressContainer"
     class="card shadow-sm mb-4 d-none"
     data-start-url="{{ start_url }}"
     data-status-url-template="{{ status_url_template }}"
     data-tracks-url="{{ tracks_url }}"
+    data-report-url-template="{{ report_url_template }}"
   >
     <div class="card-body">
       <div class="d-flex justify-content-between align-items-center mb-2">
@@ -341,6 +342,9 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          <a href="#" class="btn btn-outline-primary d-none" data-live-modal-report>
+            <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>View Run Report
+          </a>
           <a href="{{ tracks_url }}" class="btn btn-primary">
             <i class="bi bi-music-note-list me-1" aria-hidden="true"></i>View Tracks
           </a>

@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import page_header, empty_state %}
+
+{% block title %}Run Reports · Manage Tracks{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-10">
+      {{ page_header(
+        "Run Reports",
+        "Inspect grouped artists for each processed run and manage the global artist genre cache.",
+        url_for("reports.genre_cache"),
+        "Global Genre Cache"
+      ) }}
+
+      <div class="row g-3 mb-4">
+        <div class="col-12 col-sm-4">
+          <div class="card shadow-sm h-100">
+            <div class="card-body">
+              <div class="text-body-secondary small">Processed Runs</div>
+              <div class="h3 mb-0">{{ run_summaries | length }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-sm-4">
+          <div class="card shadow-sm h-100">
+            <div class="card-body">
+              <div class="text-body-secondary small">Global Cached Artists</div>
+              <div class="h3 mb-0">{{ total_cached }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-sm-4">
+          <div class="card shadow-sm h-100">
+            <div class="card-body">
+              <div class="text-body-secondary small">Unknown Genres (Global)</div>
+              <div class="h3 mb-0 {{ 'text-warning' if total_unknown else 'text-success' }}">
+                {{ total_unknown }}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% if run_summaries %}
+        <div class="card shadow-sm">
+          <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+            <h2 class="h6 mb-0">Processed Runs</h2>
+            <span class="badge text-bg-secondary">{{ run_summaries | length }}</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead>
+                <tr>
+                  <th scope="col">Run</th>
+                  <th scope="col">JSON File</th>
+                  <th scope="col" class="text-end">Artists</th>
+                  <th scope="col" class="text-end">Unknown Genres</th>
+                  <th scope="col" class="d-none d-md-table-cell text-end">Time</th>
+                  <th scope="col" class="text-end">Report</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in run_summaries %}
+                  <tr>
+                    <td class="fw-semibold">#{{ item.run.id }}</td>
+                    <td class="text-break font-monospace">{{ item.run.json_path }}</td>
+                    <td class="text-end fw-semibold">{{ item.artist_count }}</td>
+                    <td class="text-end">
+                      {% if item.unknown_count %}
+                        <span class="badge text-bg-warning">{{ item.unknown_count }} unknown</span>
+                      {% else %}
+                        <span class="badge text-bg-success">All known</span>
+                      {% endif %}
+                    </td>
+                    <td class="d-none d-md-table-cell text-end font-monospace text-body-secondary">
+                      {{ "%.1f"|format(item.run.elapsed_seconds) }}s
+                    </td>
+                    <td class="text-end">
+                      <a
+                        href="{{ url_for('reports.run_report', run_id=item.run.id) }}"
+                        class="btn btn-primary btn-sm"
+                      >
+                        <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>View Report
+                      </a>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% else %}
+        {{ empty_state(
+          "No processed runs yet",
+          "Process a scanned JSON file first to generate a grouped artist and genre report.",
+          url_for("process.process_tracks"),
+          "Go to Process"
+        ) }}
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

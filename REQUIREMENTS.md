@@ -50,3 +50,21 @@ Process a JSON list of audio file paths (generated in Task 01), extract audio me
   - Upsert processed tracks into SQLAlchemy (keyed by `file_location`).
   - Disable the **Process** button for a JSON file while it is actively processing and display a live-updating Bootstrap progress bar (percentage, file count, current file, and created/updated/skipped counts) followed by a completion modal.
   - Provide a `make reset-db` target (`flask reset-db`) to cleanly drop and recreate the database.
+
+
+# Task 03
+
+## Overview
+Group all artists for each processed run, maintain a global artist genre cache across all artists in the database, generate a report for each processed run, and allow the user to provide a genre whenever an artist's genre is `"unknown"`.
+
+## Requirements
+- **Grouped Artists per Processed Run**:
+  - Record each completed Task 02 run (`ProcessRun`) along with its grouped artist summaries (`ProcessRunArtist`: artist name, track count, and album count).
+- **Global Artist Genre Cache**:
+  - Maintain a global `ArtistGenre` table covering all artists in the database, populated from audio file genre tags (defaulting to `"unknown"` when missing) and shared across all runs.
+  - Preserve user-provided (`manual`) genre assignments across subsequent processing runs and cache syncs.
+- **Run Report, Editing, Autocomplete & Best-Effort Lookup**:
+  - Provide a **Reports** web view (`/reports` and `/reports/<run_id>`) displaying grouped artists, track/album counts, genre breakdown, and `Unknown` / `Needs Lookup` filters.
+  - Allow providing genres for `"unknown"` artists and editing existing genres for any artist on both the Run Report and Global Genre Cache pages—including mass inline edits (**Save All Changes**) and bulk assignment to selected artists (**Apply to Selected**)—with HTML5 `<datalist>` autocomplete populated from existing known genres in the database.
+  - Provide a **Global Genre Cache** page (`/reports/genres`) to inspect, sync, edit, and manage a user-provided list of genres (`LookupGenreRule`, e.g., `Other`, `Misc`) that should also trigger best-effort auto-lookup.
+  - Perform best-effort genre lookup (`POST /reports/genres/lookup` via iTunes Search API with MusicBrainz fallback) for any artist whose genre is `"unknown"` or belongs to the user-provided lookup list.

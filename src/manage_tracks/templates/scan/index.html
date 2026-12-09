@@ -61,7 +61,8 @@
         {{ process_progress_widget(
           url_for("process.start_process_job"),
           url_for("process.process_job_status", job_id="__JOB_ID__"),
-          url_for("tracks.list_tracks")
+          url_for("tracks.list_tracks"),
+          url_for("reports.run_report", run_id=0)
         ) }}
 
         <div class="card shadow-sm">

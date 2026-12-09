@@ -45,6 +45,7 @@ class Track:
     bitdepth: int
     samplerate: int
     disc: int = field(default_factory=lambda: 1)
+    genre: str | None = None
 
     def extension_precedence(self) -> int:
         """Return the order of precedence for this extension.
@@ -106,6 +107,8 @@ def extract_track_metadata(filepath: str | Path) -> Track:
     bitrate = float(tag.bitrate or 0.0)
     bitdepth = int(tag.bitdepth or 0)
     samplerate = int(tag.samplerate or 0)
+    raw_genre = (getattr(tag, "genre", None) or "").strip()
+    genre = raw_genre or None
     track_hash = compute_file_hash(resolved)
 
     return Track(
@@ -120,6 +123,7 @@ def extract_track_metadata(filepath: str | Path) -> Track:
         bitdepth=bitdepth,
         samplerate=samplerate,
         disc=disc,
+        genre=genre,
     )
 
 

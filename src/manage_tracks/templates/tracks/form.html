@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros/forms.html" import text_field, textarea_field, form_actions %}
+{% from "macros/forms.html" import text_field, textarea_field, form_actions, genre_datalist %}
 {% from "macros/ui.html" import page_header %}
 
 {% set is_edit = mode == "edit" %}
@@ -56,7 +56,8 @@
                   "Genre",
                   value=form_data.get("genre", ""),
                   placeholder="e.g. Electronic",
-                  error=errors.get("genre")
+                  error=errors.get("genre"),
+                  datalist_id="existing-genres-list"
                 ) }}
               </div>
               <div class="col-12 col-md-4">
@@ -91,4 +92,5 @@
       </div>
     </div>
   </div>
+  {{ genre_datalist(existing_genres or []) }}
 {% endblock %}

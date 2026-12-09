@@ -15,7 +15,8 @@
       {{ process_progress_widget(
         url_for("process.start_process_job"),
         url_for("process.process_job_status", job_id="__JOB_ID__"),
-        url_for("tracks.list_tracks")
+        url_for("tracks.list_tracks"),
+        url_for("reports.run_report", run_id=0)
       ) }}
 
       <div class="card shadow-sm mb-4">
@@ -168,6 +169,14 @@
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            {% if process_result.run_id %}
+              <a
+                href="{{ url_for('reports.run_report', run_id=process_result.run_id) }}"
+                class="btn btn-outline-primary"
+              >
+                <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>View Run Report
+              </a>
+            {% endif %}
             <a href="{{ url_for('tracks.list_tracks') }}" class="btn btn-primary">
               <i class="bi bi-music-note-list me-1" aria-hidden="true"></i>View Tracks
             </a>
