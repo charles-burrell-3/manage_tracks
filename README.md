@@ -32,7 +32,10 @@ Manage Tracks is a Flask web application for organizing and managing tracks with
    ```bash
    make update
    ```
-3. (Optional) Configure environment variables such as `SECRET_KEY` or `DATABASE_URL` before running in production.
+3. (Optional) Configure environment variables:
+   - `SECRET_KEY`: Flask session secret key.
+   - `DATABASE_URL`: SQLAlchemy database URI (defaults to `instance/manage_tracks.db`).
+   - `PROCESS_MAX_THREADS`: Max worker threads for parallel track metadata processing (defaults to `10`).
 
 ## Running locally
 
@@ -52,4 +55,5 @@ make run
 | `lint`   | Run `ruff` lint and formatting checks                             |
 | `format` | Auto-format code and apply safe lint fixes with `ruff`            |
 | `build`  | Build source and wheel distributions via `uv build`               |
-| `clean`  | Remove build, coverage, and tool cache artifacts                  |
+| `clean`    | Remove build, coverage, and tool cache artifacts                                  |
+| `reset-db` | Drop and recreate all database tables cleanly                                     |

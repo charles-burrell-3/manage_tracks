@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.wrappers.response import Response
 
 from manage_tracks.models import ScanRun, db
+from manage_tracks.processor import job_manager
 from manage_tracks.scanner import (
     build_output_path,
     create_directory,
@@ -155,6 +156,7 @@ def scan_files() -> str | tuple[str, int]:
         errors=errors,
         scan_result=scan_result,
         recent_scans=_recent_scans(),
+        active_json_paths=job_manager.active_json_paths(),
     )
 
 

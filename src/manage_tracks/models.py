@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import DateTime, Integer, String, Text
+from sqlalchemy import DateTime, Float, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -33,6 +33,16 @@ class Track(db.Model):
     genre: Mapped[str | None] = mapped_column(String(80), nullable=True)
     duration_seconds: Mapped[int | None] = mapped_column(Integer, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    track_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    disc: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    extension: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    file_location: Mapped[str | None] = mapped_column(
+        String(1024), nullable=True, index=True
+    )
+    track_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    bitrate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bitdepth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    samplerate: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
