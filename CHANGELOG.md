@@ -18,6 +18,8 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.6.0] - 2026-12-09 — "Fat Bottomed Girls" (Pre-Release)
+
 ### Added
 - Task 06: Golden-track copy planner (`copy_planner.py`) building `Artist / Release (Album) / Disc / [tracks]` destinations, persisting `destination_path` in SQLAlchemy (`tracks` & `process_run_tracks`) without copying files, and presenting the `/copy` planner and `/copy/<run_id>` hierarchical preview report UI.
 - MIT `LICENSE`, SPDX license metadata in `pyproject.toml`, and license badge in `README.md`.
