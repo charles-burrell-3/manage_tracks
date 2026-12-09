@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import bulk_genre_toolbar, genre_datalist %}
-{% from "macros/ui.html" import page_header, empty_state %}
+{% from "macros/ui.html" import page_header, empty_state, process_progress_widget %}
 
 {% block title %}Run #{{ report.run.id }} Report · Manage Tracks{% endblock %}
 
@@ -13,6 +13,13 @@
         report.run.json_path,
         url_for("reports.genre_cache"),
         "Global Genre Cache"
+      ) }}
+
+      {{ process_progress_widget(
+        url_for("process.start_process_job"),
+        url_for("process.process_job_status", job_id="__JOB_ID__"),
+        url_for("tracks.list_tracks"),
+        url_for("reports.run_report", run_id=0)
       ) }}
 
       <div class="row g-3 mb-4">
@@ -104,6 +111,17 @@
               {% if report.lookup_eligible_count == 0 %}disabled{% endif %}
             >
               <i class="bi bi-magic me-1" aria-hidden="true"></i>Auto-Lookup Genres ({{ report.lookup_eligible_count }})
+            </button>
+          </form>
+          <form
+            method="post"
+            action="{{ url_for('process.process_tracks') }}"
+            class="d-inline js-process-form"
+            data-json-path="{{ report.run.json_path }}"
+          >
+            <input type="hidden" name="json_path" value="{{ report.run.json_path }}">
+            <button type="submit" class="btn btn-outline-secondary btn-sm">
+              <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Re-process Run
             </button>
           </form>
           <a href="{{ url_for('reports.list_reports') }}" class="btn btn-outline-secondary btn-sm">
@@ -198,6 +216,52 @@
           "Show All Artists"
         ) }}
       {% endif %}
+      {% if tracks %}
+        <div class="card shadow-sm mt-4">
+          <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 class="h6 mb-0">Processed Tracks &amp; Deduplication Hashes</h2>
+            <div class="d-flex gap-2">
+              <span class="badge text-bg-secondary">{{ tracks | length }} tracks</span>
+              {% if report.duplicate_hash_count %}
+                <span class="badge text-bg-warning">{{ report.duplicate_hash_count }} duplicate hash{{ '' if report.duplicate_hash_count == 1 else 'es' }}</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead>
+                <tr>
+                  <th scope="col">Artist</th>
+                  <th scope="col" class="d-none d-md-table-cell">Album</th>
+                  <th scope="col">Title</th>
+                  <th scope="col" class="d-none d-sm-table-cell">Ext</th>
+                  <th scope="col">Track Hash</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in tracks %}
+                  <tr>
+                    <td class="fw-medium">{{ item.artist }}</td>
+                    <td class="d-none d-md-table-cell text-body-secondary">{{ item.album or "—" }}</td>
+                    <td>{{ item.title }}</td>
+                    <td class="d-none d-sm-table-cell">
+                      {% if item.extension %}
+                        <span class="badge text-bg-secondary text-uppercase">{{ item.extension }}</span>
+                      {% endif %}
+                    </td>
+                    <td class="font-monospace text-break">
+                      {{ item.track_hash }}
+                      {% if item.is_duplicate %}
+                        <span class="badge text-bg-warning ms-1">Duplicate</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% endif %}
     </div>
   </div>
 
@@ -205,6 +269,7 @@
 {% endblock %}
 
 {% block scripts %}
+  <script src="{{ url_for('static', filename='js/process_progress.js') }}"></script>
   <script>
     (function () {
       var selectAll = document.getElementById("selectAllArtists");

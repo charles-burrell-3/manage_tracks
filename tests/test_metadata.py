@@ -12,8 +12,8 @@ from tinytag import TinyTag, TinyTagException
 
 from manage_tracks.metadata import (
     Track,
+    build_track_hash,
     clean_title,
-    compute_file_hash,
     extract_track_metadata,
     load_json_file_paths,
 )
@@ -63,6 +63,18 @@ def test_track_dataclass_default_disc_and_extension_precedence() -> None:
         assert track.extension_precedence() == score
 
 
+def test_build_track_hash_padding() -> None:
+    """build_track_hash zero-pads disc and track numbers < 10 and keeps >= 10."""
+    assert (
+        build_track_hash("The Beatles", "Abbey Road", 1, 3, "Something")
+        == "The Beatles::Abbey Road::01-03-Something"
+    )
+    assert (
+        build_track_hash("Rush", "Moving Pictures", 10, 12, "YYZ")
+        == "Rush::Moving Pictures::10-12-YYZ"
+    )
+
+
 def test_extract_track_metadata_real_wav(tmp_path: Path) -> None:
     """extract_track_metadata reads real technical fields from a WAV file."""
     wav_path = tmp_path / 'Track, "One".wav'
@@ -75,7 +87,7 @@ def test_extract_track_metadata_real_wav(tmp_path: Path) -> None:
     assert track.disc == 1
     assert track.samplerate == 44100
     assert track.bitdepth == 16
-    assert track.track_hash == compute_file_hash(wav_path)
+    assert track.track_hash == "Unknown Artist::::01-00-Track- 'One'"
     assert track.file_location == str(wav_path.resolve())
 
 

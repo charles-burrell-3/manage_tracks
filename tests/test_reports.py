@@ -13,6 +13,7 @@ from flask.testing import FlaskClient
 from sqlalchemy.exc import SQLAlchemyError
 from tinytag import TinyTag
 
+from manage_tracks import create_app
 from manage_tracks import genres as genres_mod
 from manage_tracks.genres import (
     UNKNOWN_GENRE,
@@ -25,7 +26,14 @@ from manage_tracks.genres import (
     set_artist_genre,
     sync_artist_genre_cache,
 )
-from manage_tracks.models import ArtistGenre, LookupGenreRule, ProcessRun, Track, db
+from manage_tracks.models import (
+    ArtistGenre,
+    LookupGenreRule,
+    ProcessRun,
+    ScanRun,
+    Track,
+    db,
+)
 from manage_tracks.processor import process_json_tracks
 
 
@@ -531,3 +539,108 @@ def test_bulk_update_artist_genres_save_all_and_apply_selected(
         monkeypatch.setattr(db.session, "commit", _boom)
         with pytest.raises(ValueError, match="Unable to save bulk genre updates"):
             bulk_set_artist_genres([("Artist A", "Blues")])
+
+
+def test_external_json_genre_cache_persists_across_fresh_db(tmp_path: Path) -> None:
+    """External JSON genre cache is created on launch and survives a fresh DB."""
+    cache_file = tmp_path / "genre_cache.json"
+    db1 = tmp_path / "db1.sqlite"
+    app1 = create_app(
+        {
+            "TESTING": True,
+            "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db1}",
+            "GENRE_CACHE_FILE": str(cache_file),
+        }
+    )
+    assert cache_file.exists()
+
+    with app1.app_context():
+        set_artist_genre("The Beatles", "Classic Rock")
+        db.session.remove()
+        db.engine.dispose()
+
+    saved_json = json.loads(cache_file.read_text(encoding="utf-8"))
+    assert saved_json["genres"]["The Beatles"]["genre"] == "Classic Rock"
+    assert saved_json["genres"]["The Beatles"]["source"] == "manual"
+
+    # Launch with a totally brand-new DB pointing at the same JSON cache file
+    db2 = tmp_path / "db2.sqlite"
+    app2 = create_app(
+        {
+            "TESTING": True,
+            "SQLALCHEMY_DATABASE_URI": f"sqlite:///{db2}",
+            "GENRE_CACHE_FILE": str(cache_file),
+        }
+    )
+    with app2.app_context():
+        restored = db.session.query(ArtistGenre).filter_by(artist="The Beatles").one()
+        assert restored.genre == "Classic Rock"
+        assert restored.source == "manual"
+        db.session.remove()
+        db.engine.dispose()
+
+
+def test_saved_runs_tracks_hashes_and_reprocess_ui(
+    app: Flask, client: FlaskClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run tracks and dedup hashes are saved, shown on report, and indicated on UI."""
+    f1 = tmp_path / "dup1.wav"
+    f2 = tmp_path / "dup2.wav"
+    _create_wav(f1)
+    _create_wav(f2)
+
+    same_tag = SimpleNamespace(
+        artist="The Beatles",
+        album="Abbey Road",
+        title="Something",
+        genre="Rock",
+        track="2",
+        disc="1",
+        bitrate=1411.0,
+        bitdepth=16,
+        samplerate=44100,
+    )
+    monkeypatch.setattr(TinyTag, "get", lambda _p: same_tag)
+
+    json_file = tmp_path / "saved_run.json"
+    json_file.write_text(
+        json.dumps(
+            {
+                "files": [
+                    {"filename": f1.name, "filepath": str(f1)},
+                    {"filename": f2.name, "filepath": str(f2)},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    with app.app_context():
+        db.session.add(
+            ScanRun(
+                source_path=str(tmp_path),
+                output_path=str(json_file.resolve()),
+                files_count=2,
+            )
+        )
+        db.session.commit()
+        summary = process_json_tracks(json_file)
+        assert summary.run_id is not None
+        run_id = summary.run_id
+        run = db.session.get(ProcessRun, run_id)
+        assert run is not None
+        assert len(run.tracks) == 2
+        assert "ProcessRunTrack" in repr(run.tracks[0])
+
+    # Run report displays deduplication hash and duplicate badge
+    report_resp = client.get(f"/reports/{run_id}")
+    report_body = report_resp.get_data(as_text=True)
+    assert "The Beatles::Abbey Road::01-02-Something" in report_body
+    assert "Duplicate" in report_body
+    assert "Re-process Run" in report_body
+
+    # /process indicates the past run is saved and offers Re-process
+    proc_resp = client.get("/process")
+    proc_body = proc_resp.get_data(as_text=True)
+    assert f"Saved (Run #{run_id})" in proc_body
+    assert "Re-process" in proc_body

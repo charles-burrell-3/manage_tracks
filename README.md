@@ -36,6 +36,7 @@ Manage Tracks is a Flask web application for organizing and managing tracks with
    - `SECRET_KEY`: Flask session secret key.
    - `DATABASE_URL`: SQLAlchemy database URI (defaults to `instance/manage_tracks.db`).
    - `PROCESS_MAX_THREADS`: Max worker threads for parallel track metadata processing (defaults to `10`).
+   - `GENRE_CACHE_FILE`: Path to the external JSON genre cache file (defaults to `instance/genre_cache.json`).
 
 ## Running locally
 

@@ -17,10 +17,10 @@ from flask import Flask
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
-from manage_tracks.genres import sync_artist_genre_cache
+from manage_tracks.genres import export_genre_cache_to_json, sync_artist_genre_cache
 from manage_tracks.metadata import Track as TrackData
 from manage_tracks.metadata import extract_track_metadata, load_json_file_paths
-from manage_tracks.models import ProcessRun, ProcessRunArtist, db
+from manage_tracks.models import ProcessRun, ProcessRunArtist, ProcessRunTrack, db
 from manage_tracks.models import Track as TrackModel
 
 DEFAULT_MAX_THREADS = 10
@@ -82,6 +82,7 @@ def process_json_tracks(
     started_at = time.monotonic()
     artist_track_counts: dict[str, int] = defaultdict(int)
     artist_albums: dict[str, set[str]] = defaultdict(set)
+    processed_records: list[tuple[TrackData, TrackModel]] = []
 
     if on_progress is not None:
         on_progress(0, total, "", summary)
@@ -125,6 +126,7 @@ def process_json_tracks(
                     existing.bitrate = track_data.bitrate
                     existing.bitdepth = track_data.bitdepth
                     existing.samplerate = track_data.samplerate
+                    processed_records.append((track_data, existing))
                     summary.updated_count += 1
                 else:
                     record = TrackModel(
@@ -142,10 +144,13 @@ def process_json_tracks(
                         samplerate=track_data.samplerate,
                     )
                     db.session.add(record)
+                    processed_records.append((track_data, record))
                     summary.created_count += 1
 
                 if on_progress is not None:
                     on_progress(index, total, current_name, summary)
+
+    db.session.flush()
 
     elapsed = round(max(0.0, time.monotonic() - started_at), 2)
     run = ProcessRun(
@@ -164,6 +169,20 @@ def process_json_tracks(
                 album_count=len(artist_albums.get(artist, set())),
             )
         )
+    for track_data, record in processed_records:
+        run.tracks.append(
+            ProcessRunTrack(
+                track_id=record.id,
+                artist=track_data.artist,
+                album=track_data.album or None,
+                title=track_data.title,
+                disc=track_data.disc,
+                track_number=track_data.track_number,
+                extension=track_data.extension,
+                file_location=track_data.file_location,
+                track_hash=track_data.track_hash,
+            )
+        )
     db.session.add(run)
 
     try:
@@ -174,7 +193,19 @@ def process_json_tracks(
 
     summary.run_id = run.id
     sync_artist_genre_cache()
+    export_genre_cache_to_json()
     return summary
+
+
+def latest_runs_by_json_path() -> dict[str, ProcessRun]:
+    """Return the most recent saved ``ProcessRun`` keyed by resolved ``json_path``."""
+    runs = db.session.scalars(
+        select(ProcessRun).order_by(ProcessRun.created_at.desc(), ProcessRun.id.desc())
+    ).all()
+    latest: dict[str, ProcessRun] = {}
+    for run in runs:
+        latest.setdefault(run.json_path, run)
+    return latest
 
 
 @dataclass
