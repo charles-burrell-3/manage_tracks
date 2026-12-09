@@ -10,6 +10,7 @@ from flask.testing import FlaskClient
 
 from manage_tracks import create_app
 from manage_tracks.models import db
+from manage_tracks.processor import job_manager
 
 
 @pytest.fixture()
@@ -26,6 +27,7 @@ def app() -> Generator[Flask]:
     with test_app.app_context():
         db.create_all()
         yield test_app
+        job_manager.clear()
         db.session.remove()
         db.drop_all()
         db.engine.dispose()

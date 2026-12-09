@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import directory_picker_field, text_field %}
-{% from "macros/ui.html" import page_header, completion_modal, directory_picker_modal %}
+{% from "macros/ui.html" import page_header, completion_modal, directory_picker_modal, process_progress_widget %}
 
 {% block title %}Scan Audio Files · Manage Tracks{% endblock %}
 
@@ -58,6 +58,12 @@
       </div>
 
       {% if recent_scans %}
+        {{ process_progress_widget(
+          url_for("process.start_process_job"),
+          url_for("process.process_job_status", job_id="__JOB_ID__"),
+          url_for("tracks.list_tracks")
+        ) }}
+
         <div class="card shadow-sm">
           <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
             <h2 class="h6 mb-0">Recent Scans</h2>
@@ -81,7 +87,28 @@
                       {{ run.output_path }}
                     </td>
                     <td class="text-end fw-semibold">{{ run.files_count }}</td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
+                      {% set is_running = run.output_path in active_json_paths %}
+                      <form
+                        method="post"
+                        action="{{ url_for('process.process_tracks') }}"
+                        class="d-inline me-1 js-process-form"
+                        data-json-path="{{ run.output_path }}"
+                      >
+                        <input type="hidden" name="scan_id" value="{{ run.id }}">
+                        <button
+                          type="submit"
+                          class="btn btn-outline-primary btn-sm"
+                          title="Process tracks from this JSON"
+                          {% if is_running %}disabled{% endif %}
+                        >
+                          {% if is_running %}
+                            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Processing&hellip;
+                          {% else %}
+                            <i class="bi bi-cpu me-1" aria-hidden="true"></i>Process
+                          {% endif %}
+                        </button>
+                      </form>
                       <form
                         method="post"
                         action="{{ url_for('scan.delete_scan', scan_id=run.id) }}"
@@ -126,6 +153,7 @@
 
 {% block scripts %}
   <script src="{{ url_for('static', filename='js/dir_picker.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/process_progress.js') }}"></script>
   {% if scan_result %}
     <script>
       document.addEventListener("DOMContentLoaded", function () {

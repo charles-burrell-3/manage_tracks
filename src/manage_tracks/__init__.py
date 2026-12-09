@@ -7,10 +7,41 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import click
 from flask import Flask
+from sqlalchemy import inspect, text
 
 from manage_tracks.models import db
 from manage_tracks.routes import register_blueprints
+
+_TRACK_EXTRA_COLUMNS: dict[str, str] = {
+    "track_number": "INTEGER",
+    "disc": "INTEGER NOT NULL DEFAULT 1",
+    "extension": "VARCHAR(16)",
+    "file_location": "VARCHAR(1024)",
+    "track_hash": "VARCHAR(128)",
+    "bitrate": "FLOAT",
+    "bitdepth": "INTEGER",
+    "samplerate": "INTEGER",
+}
+
+
+def _ensure_track_columns() -> None:
+    """Add new Task 02 columns to existing local SQLite databases if missing."""
+    inspector = inspect(db.engine)
+    if "tracks" not in inspector.get_table_names():
+        return
+    existing_cols = {col["name"] for col in inspector.get_columns("tracks")}
+    missing = [
+        (name, col_type)
+        for name, col_type in _TRACK_EXTRA_COLUMNS.items()
+        if name not in existing_cols
+    ]
+    if not missing:
+        return
+    with db.engine.begin() as conn:
+        for name, col_type in missing:
+            conn.execute(text(f"ALTER TABLE tracks ADD COLUMN {name} {col_type}"))
 
 
 def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
@@ -36,6 +67,14 @@ def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
 
     with app.app_context():
         db.create_all()
+        _ensure_track_columns()
+
+    @app.cli.command("reset-db")
+    def reset_db_command() -> None:
+        """Drop and recreate all database tables."""
+        db.drop_all()
+        db.create_all()
+        click.echo("Database reset complete.")
 
     return app
 

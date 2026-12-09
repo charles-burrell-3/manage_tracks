@@ -18,6 +18,15 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.2.0] - 2026-12-09 — "Beat My Guest" (Pre-Release)
+
+### Added
+- Live elapsed and total processing time display in the track-processing progress view and completion modal.
+- Multi-threaded track metadata extraction (`ThreadPoolExecutor`) configurable via `PROCESS_MAX_THREADS` (default `10`).
+- Live-updating Bootstrap progress bar and automatic button disabling while processing a JSON file (`POST /api/process/start`, `GET /api/process/status/<job_id>`, `static/js/process_progress.js`).
+- `make reset-db` target backed by the `flask reset-db` CLI command to drop and recreate all database tables cleanly.
+- Task 02: Audio metadata extraction (`tinytag`), `Track` dataclass with `clean_title` and `extension_precedence`, artist normalization (`normalization/keys.py`, `mapping.py`, `strips.py`), SQLAlchemy batch upsert processor, and `/process` web UI (plus one-click **Process** button on previously scanned paths).
+
 ## [v0.1.0] - 2026-12-09 — "Acid Raindrops" (Pre-Release)
 
 ### Added

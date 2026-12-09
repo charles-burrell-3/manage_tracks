@@ -29,6 +29,37 @@
             <dt class="col-sm-3 text-body-secondary">Duration</dt>
             <dd class="col-sm-9 font-monospace">{{ track.formatted_duration }}</dd>
 
+            {% if track.track_number is not none %}
+              <dt class="col-sm-3 text-body-secondary">Track / Disc</dt>
+              <dd class="col-sm-9 font-monospace">{{ track.track_number }} / {{ track.disc }}</dd>
+            {% endif %}
+
+            {% if track.extension %}
+              <dt class="col-sm-3 text-body-secondary">Format</dt>
+              <dd class="col-sm-9">
+                <span class="badge text-bg-info text-uppercase">{{ track.extension }}</span>
+                {% if track.bitrate %}
+                  <span class="ms-2 small font-monospace">{{ "%.1f"|format(track.bitrate) }} kbps</span>
+                {% endif %}
+                {% if track.samplerate %}
+                  <span class="ms-2 small font-monospace">{{ track.samplerate }} Hz</span>
+                {% endif %}
+                {% if track.bitdepth %}
+                  <span class="ms-2 small font-monospace">{{ track.bitdepth }}-bit</span>
+                {% endif %}
+              </dd>
+            {% endif %}
+
+            {% if track.file_location %}
+              <dt class="col-sm-3 text-body-secondary">File Location</dt>
+              <dd class="col-sm-9 text-break font-monospace small">{{ track.file_location }}</dd>
+            {% endif %}
+
+            {% if track.track_hash %}
+              <dt class="col-sm-3 text-body-secondary">Track Hash</dt>
+              <dd class="col-sm-9 text-break font-monospace small">{{ track.track_hash }}</dd>
+            {% endif %}
+
             <dt class="col-sm-3 text-body-secondary">Notes</dt>
             <dd class="col-sm-9 mb-0">{{ track.notes or "No notes added." }}</dd>
           </dl>

@@ -225,3 +225,127 @@
     </div>
   </div>
 {% endmacro %}
+
+
+{% macro process_progress_widget(start_url, status_url_template, tracks_url) %}
+  <div
+    id="processProgressContainer"
+    class="card shadow-sm mb-4 d-none"
+    data-start-url="{{ start_url }}"
+    data-status-url-template="{{ status_url_template }}"
+    data-tracks-url="{{ tracks_url }}"
+  >
+    <div class="card-body">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="d-flex align-items-center gap-2">
+          <span
+            class="spinner-border spinner-border-sm text-primary"
+            role="status"
+            aria-hidden="true"
+            data-progress-spinner
+          ></span>
+          <strong data-progress-heading>Processing Tracks&hellip;</strong>
+        </div>
+        <span class="badge text-bg-primary font-monospace" data-progress-percent>0%</span>
+      </div>
+
+      <div
+        class="progress mb-2"
+        role="progressbar"
+        aria-label="Track processing progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="0"
+        data-progress-wrapper
+      >
+        <div
+          class="progress-bar progress-bar-striped progress-bar-animated"
+          style="width: 0%"
+          data-progress-bar
+        ></div>
+      </div>
+
+      <div class="d-flex flex-column flex-sm-row justify-content-between gap-1 small text-body-secondary">
+        <span class="text-truncate font-monospace" data-progress-file>Starting&hellip;</span>
+        <span class="text-nowrap font-monospace" data-progress-counts>0 / 0 files</span>
+      </div>
+
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 small">
+        <div class="d-flex flex-wrap gap-3">
+          <span class="text-success">Created: <strong data-progress-created>0</strong></span>
+          <span class="text-primary">Updated: <strong data-progress-updated>0</strong></span>
+          <span class="text-warning">Skipped: <strong data-progress-skipped>0</strong></span>
+        </div>
+        <span class="text-body-secondary font-monospace">
+          <i class="bi bi-stopwatch me-1" aria-hidden="true"></i>
+          <span data-progress-elapsed-label>Elapsed</span>:
+          <strong data-progress-elapsed>0.0s</strong>
+        </span>
+      </div>
+
+      <div class="alert alert-danger small mt-3 mb-0 d-none" role="alert" data-progress-error></div>
+    </div>
+  </div>
+
+  <div
+    class="modal fade"
+    id="liveProcessCompleteModal"
+    tabindex="-1"
+    aria-labelledby="liveProcessCompleteModal-label"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5 d-flex align-items-center gap-2" id="liveProcessCompleteModal-label">
+            <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
+            <span>Processing Complete</span>
+          </h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="text-center py-2 mb-3">
+            <div class="display-5 fw-semibold" data-live-modal-processed>0</div>
+            <div class="text-body-secondary" data-live-modal-label>tracks processed</div>
+          </div>
+          <div class="row text-center g-2 mb-3 small">
+            <div class="col-4">
+              <div class="border rounded p-2">
+                <div class="fw-semibold text-success" data-live-modal-created>0</div>
+                <div class="text-body-secondary">Created</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="border rounded p-2">
+                <div class="fw-semibold text-primary" data-live-modal-updated>0</div>
+                <div class="text-body-secondary">Updated</div>
+              </div>
+            </div>
+            <div class="col-4">
+              <div class="border rounded p-2">
+                <div class="fw-semibold text-warning" data-live-modal-skipped>0</div>
+                <div class="text-body-secondary">Skipped</div>
+              </div>
+            </div>
+          </div>
+          <dl class="row small mb-0">
+            <dt class="col-sm-3 text-body-secondary">Time Taken</dt>
+            <dd class="col-sm-9 font-monospace" data-live-modal-elapsed>0.0s</dd>
+            <dt class="col-sm-3 text-body-secondary">JSON File</dt>
+            <dd class="col-sm-9 text-break font-monospace mb-0" data-live-modal-json></dd>
+          </dl>
+          <div class="alert alert-warning small mt-3 mb-0 d-none" data-live-modal-errors-box>
+            <strong data-live-modal-errors-title>Skipped files:</strong>
+            <ul class="mb-0 ps-3 mt-1" data-live-modal-errors-list></ul>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+          <a href="{{ tracks_url }}" class="btn btn-primary">
+            <i class="bi bi-music-note-list me-1" aria-hidden="true"></i>View Tracks
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endmacro %}

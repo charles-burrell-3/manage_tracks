@@ -1,5 +1,3 @@
-Acid Raindrops
-Beat My Guest
 Chameleon
 Dance Hall Days
 Earthshine

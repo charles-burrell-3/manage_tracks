@@ -1,6 +1,6 @@
 [project]
 name = "manage-tracks"
-version = "0.1.0"
+version = "0.2.0"
 description = "A Flask web application for managing tracks."
 authors = [
     { name = "Charles Burrell", email = "deltafront@gmail.com" }
@@ -9,6 +9,7 @@ requires-python = ">=3.13"
 dependencies = [
     "flask>=3.1.3",
     "flask-sqlalchemy>=3.1.1",
+    "tinytag>=2.3.2",
 ]
 
 [project.scripts]

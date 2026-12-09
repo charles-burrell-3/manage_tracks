@@ -1,4 +1,4 @@
-.PHONY: update run test lint format build clean
+.PHONY: update run test lint format build clean reset-db
 
 update:
 	uv sync
@@ -24,3 +24,6 @@ build:
 
 clean:
 	rm -rf dist build .pytest_cache .ruff_cache .coverage htmlcov
+
+reset-db:
+	uv run flask --app manage_tracks reset-db
