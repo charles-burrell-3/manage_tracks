@@ -21,6 +21,7 @@ _EXTRA_TABLE_COLUMNS: dict[str, dict[str, str]] = {
         "disc": "INTEGER NOT NULL DEFAULT 1",
         "extension": "VARCHAR(16)",
         "file_location": "VARCHAR(1024)",
+        "destination_path": "VARCHAR(1024)",
         "track_hash": "VARCHAR(512)",
         "bitrate": "FLOAT",
         "bitdepth": "INTEGER",
@@ -29,11 +30,13 @@ _EXTRA_TABLE_COLUMNS: dict[str, dict[str, str]] = {
     },
     "process_runs": {
         "deduplicated_at": "DATETIME",
+        "copy_destination_root": "VARCHAR(1024)",
     },
     "process_run_tracks": {
         "bitrate": "FLOAT",
         "bitdepth": "INTEGER",
         "samplerate": "INTEGER",
+        "destination_path": "VARCHAR(1024)",
         "is_golden": "BOOLEAN NOT NULL DEFAULT 0",
         "golden_reason": "VARCHAR(32)",
     },

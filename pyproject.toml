@@ -1,7 +1,8 @@
 [project]
 name = "manage-tracks"
-version = "0.4.0"
+version = "0.5.0"
 description = "A Flask web application for managing tracks."
+license = "MIT"
 authors = [
     { name = "Charles Burrell", email = "deltafront@gmail.com" }
 ]

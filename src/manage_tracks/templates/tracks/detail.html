@@ -55,6 +55,11 @@
               <dd class="col-sm-9 text-break font-monospace small">{{ track.file_location }}</dd>
             {% endif %}
 
+            {% if track.destination_path %}
+              <dt class="col-sm-3 text-body-secondary">Planned Destination</dt>
+              <dd class="col-sm-9 text-break font-monospace small">{{ track.destination_path }}</dd>
+            {% endif %}
+
             {% if track.track_hash %}
               <dt class="col-sm-3 text-body-secondary">Track Hash</dt>
               <dd class="col-sm-9 text-break font-monospace small">
