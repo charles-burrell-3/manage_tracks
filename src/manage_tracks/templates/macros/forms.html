@@ -7,7 +7,8 @@
   placeholder="",
   error=None,
   help_text=None,
-  min_val=None
+  min_val=None,
+  datalist_id=None
 ) %}
   <div class="mb-3">
     <label for="{{ name }}" class="form-label fw-medium">
@@ -22,6 +23,7 @@
       placeholder="{{ placeholder }}"
       {% if required %}required{% endif %}
       {% if min_val is not none %}min="{{ min_val }}"{% endif %}
+      {% if datalist_id %}list="{{ datalist_id }}" autocomplete="off"{% endif %}
     >
     {% if error %}
       <div class="invalid-feedback">{{ error }}</div>
@@ -100,5 +102,38 @@
     {% if help_text and not error %}
       <div class="form-text">{{ help_text }}</div>
     {% endif %}
+  </div>
+{% endmacro %}
+
+
+{% macro genre_datalist(genres, list_id="existing-genres-list") %}
+  <datalist id="{{ list_id }}">
+    {% for g in genres %}
+      <option value="{{ g }}"></option>
+    {% endfor %}
+  </datalist>
+{% endmacro %}
+
+
+{% macro bulk_genre_toolbar(next_url) %}
+  <input type="hidden" name="next" value="{{ next_url }}">
+  <div class="card-header bg-transparent d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2">
+    <div class="input-group input-group-sm" style="max-width: 340px;">
+      <input
+        type="text"
+        name="bulk_genre"
+        list="existing-genres-list"
+        autocomplete="off"
+        class="form-control"
+        placeholder="Assign genre to selected..."
+        aria-label="Assign genre to selected artists"
+      >
+      <button type="submit" name="action" value="apply_selected" class="btn btn-outline-primary">
+        Apply to Selected
+      </button>
+    </div>
+    <button type="submit" name="action" value="save_all" class="btn btn-primary btn-sm">
+      <i class="bi bi-check2-all me-1" aria-hidden="true"></i>Save All Changes
+    </button>
   </div>
 {% endmacro %}

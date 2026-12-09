@@ -18,6 +18,13 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.3.0] - 2026-12-09 — "Chameleon" (Pre-Release)
+
+### Added
+- Mass genre editing on Run Reports and Global Genre Cache (`POST /reports/genres/bulk-update`), supporting **Save All Changes** across inline rows and **Apply to Selected** for checkbox-selected artists.
+- Editing existing artist genres on both Run Reports and Global Genre Cache, HTML5 autocomplete (`<datalist>` + `/reports/genres/suggestions`) populated from existing known genres, user-configurable auto-lookup genre list (`LookupGenreRule`), and best-effort genre lookup (`POST /reports/genres/lookup` via iTunes Search API with MusicBrainz fallback).
+- Task 03: Grouped artist summaries per processed run (`ProcessRun` / `ProcessRunArtist`), global `ArtistGenre` cache shared across all runs, `/reports` and `/reports/<run_id>` run report pages, `/reports/genres` global genre cache UI, and inline genre assignment for `"unknown"` artists.
+
 ## [v0.2.0] - 2026-12-09 — "Beat My Guest" (Pre-Release)
 
 ### Added

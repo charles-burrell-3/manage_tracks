@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import bulk_genre_toolbar, genre_datalist %}
+{% from "macros/ui.html" import page_header, empty_state %}
+
+{% block title %}Run #{{ report.run.id }} Report · Manage Tracks{% endblock %}
+
+{% block content %}
+  {% set current_url = url_for('reports.run_report', run_id=report.run.id, filter=filter_mode) %}
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-10">
+      {{ page_header(
+        "Run #" ~ report.run.id ~ " Artist & Genre Report",
+        report.run.json_path,
+        url_for("reports.genre_cache"),
+        "Global Genre Cache"
+      ) }}
+
+      <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+          <div class="card shadow-sm h-100">
+            <div class="card-body">
+              <div class="text-body-secondary small">Grouped Artists</div>
+              <div class="h3 mb-0">{{ report.total_artists }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card shadow-sm h-100">
+            <div class="card-body">
+              <div class="text-body-secondary small">Known Genres</div>
+              <div class="h3 mb-0 text-success">{{ report.known_genre_count }}</div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card shadow-sm h-100">
+            <div class="card-body">
+              <div class="text-body-secondary small">Unknown Genres</div>
+              <div class="h3 mb-0 {{ 'text-warning' if report.unknown_genre_count else 'text-success' }}">
+                {{ report.unknown_genre_count }}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-6 col-md-3">
+          <div class="card shadow-sm h-100">
+            <div class="card-body">
+              <div class="text-body-secondary small">Tracks / Time</div>
+              <div class="h5 mb-0 font-monospace">
+                {{ report.run.created_count + report.run.updated_count }}
+                <span class="text-body-secondary small">({{ "%.1f"|format(report.run.elapsed_seconds) }}s)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {% if report.genre_breakdown %}
+        <div class="card shadow-sm mb-4">
+          <div class="card-body py-3">
+            <div class="small text-body-secondary mb-2">Genre Breakdown (Global Cache)</div>
+            <div class="d-flex flex-wrap gap-2">
+              {% for genre_name, count in report.genre_breakdown %}
+                <span class="badge {{ 'text-bg-warning' if genre_name|lower == 'unknown' else 'text-bg-secondary' }}">
+                  {{ genre_name }}: {{ count }}
+                </span>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      {% endif %}
+
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Filter artists by genre">
+          <a
+            href="{{ url_for('reports.run_report', run_id=report.run.id) }}"
+            class="btn {{ 'btn-primary' if filter_mode not in ('unknown', 'lookup') else 'btn-outline-secondary' }}"
+          >
+            All Artists ({{ report.total_artists }})
+          </a>
+          <a
+            href="{{ url_for('reports.run_report', run_id=report.run.id, filter='unknown') }}"
+            class="btn {{ 'btn-warning' if filter_mode == 'unknown' else 'btn-outline-secondary' }}"
+          >
+            Unknown ({{ report.unknown_genre_count }})
+          </a>
+          {% if lookup_rules %}
+            <a
+              href="{{ url_for('reports.run_report', run_id=report.run.id, filter='lookup') }}"
+              class="btn {{ 'btn-info' if filter_mode == 'lookup' else 'btn-outline-secondary' }}"
+            >
+              Needs Lookup ({{ report.lookup_eligible_count }})
+            </a>
+          {% endif %}
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+          <form method="post" action="{{ url_for('reports.auto_lookup_genres') }}" class="d-inline">
+            <input type="hidden" name="run_id" value="{{ report.run.id }}">
+            <input type="hidden" name="next" value="{{ current_url }}">
+            <button
+              type="submit"
+              class="btn btn-outline-primary btn-sm"
+              {% if report.lookup_eligible_count == 0 %}disabled{% endif %}
+            >
+              <i class="bi bi-magic me-1" aria-hidden="true"></i>Auto-Lookup Genres ({{ report.lookup_eligible_count }})
+            </button>
+          </form>
+          <a href="{{ url_for('reports.list_reports') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>All Reports
+          </a>
+        </div>
+      </div>
+
+      {% if artists %}
+        <form method="post" action="{{ url_for('reports.bulk_update_artist_genres') }}">
+          <div class="card shadow-sm">
+            {{ bulk_genre_toolbar(current_url) }}
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0 small">
+                <thead>
+                  <tr>
+                    <th scope="col" style="width: 2rem;">
+                      <input
+                        type="checkbox"
+                        class="form-check-input"
+                        id="selectAllArtists"
+                        aria-label="Select all artists"
+                      >
+                    </th>
+                    <th scope="col">Artist</th>
+                    <th scope="col" class="text-end">Tracks</th>
+                    <th scope="col" class="d-none d-sm-table-cell text-end">Albums</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Genre</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for row in artists %}
+                    <tr>
+                      <td>
+                        <input
+                          type="checkbox"
+                          class="form-check-input js-artist-checkbox"
+                          name="selected_artists"
+                          value="{{ row.artist }}"
+                          aria-label="Select {{ row.artist }}"
+                        >
+                      </td>
+                      <td class="fw-medium">{{ row.artist }}</td>
+                      <td class="text-end font-monospace">{{ row.track_count }}</td>
+                      <td class="d-none d-sm-table-cell text-end font-monospace">{{ row.album_count }}</td>
+                      <td>
+                        {% if row.is_unknown %}
+                          <span class="badge text-bg-warning">unknown</span>
+                        {% elif row.is_lookup_eligible %}
+                          <span class="badge text-bg-info">{{ row.genre }}</span>
+                        {% else %}
+                          <span class="badge text-bg-secondary">{{ row.source }}</span>
+                        {% endif %}
+                      </td>
+                      <td>
+                        <input type="hidden" name="artists" value="{{ row.artist }}">
+                        <input
+                          type="hidden"
+                          name="original_genres"
+                          value="{{ '' if row.is_unknown else row.genre }}"
+                        >
+                        <input
+                          type="text"
+                          name="genres"
+                          value="{{ '' if row.is_unknown else row.genre }}"
+                          list="existing-genres-list"
+                          autocomplete="off"
+                          class="form-control form-control-sm"
+                          style="max-width: 240px;"
+                          placeholder="{{ 'Provide genre...' if row.is_unknown else 'Edit genre...' }}"
+                          aria-label="Genre for {{ row.artist }}"
+                        >
+                      </td>
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            <div class="card-footer bg-transparent d-flex justify-content-end">
+              <button type="submit" name="action" value="save_all" class="btn btn-primary btn-sm">
+                <i class="bi bi-check2-all me-1" aria-hidden="true"></i>Save All Changes
+              </button>
+            </div>
+          </div>
+        </form>
+      {% else %}
+        {{ empty_state(
+          "No artists match this filter",
+          "All artists in this run already have known genres." if filter_mode == "unknown" else "No artists matched the selected filter.",
+          url_for("reports.run_report", run_id=report.run.id),
+          "Show All Artists"
+        ) }}
+      {% endif %}
+    </div>
+  </div>
+
+  {{ genre_datalist(existing_genres) }}
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    (function () {
+      var selectAll = document.getElementById("selectAllArtists");
+      if (!selectAll) return;
+      selectAll.addEventListener("change", function () {
+        document.querySelectorAll(".js-artist-checkbox").forEach(function (cb) {
+          cb.checked = selectAll.checked;
+        });
+      });
+    })();
+  </script>
+{% endblock %}

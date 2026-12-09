@@ -7,6 +7,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.wrappers.response import Response
 
+from manage_tracks.genres import get_existing_genres
 from manage_tracks.models import Track, db
 
 tracks_bp = Blueprint("tracks", __name__)
@@ -83,6 +84,7 @@ def create_track() -> str | Response:
                     mode="create",
                     form_data=form_values,
                     errors=errors,
+                    existing_genres=get_existing_genres(),
                 ),
                 400,
             )
@@ -100,6 +102,7 @@ def create_track() -> str | Response:
                     mode="create",
                     form_data=form_values,
                     errors={},
+                    existing_genres=get_existing_genres(),
                 ),
                 500,
             )
@@ -107,7 +110,13 @@ def create_track() -> str | Response:
         flash(f'Track "{track.title}" created successfully.', "success")
         return redirect(url_for("tracks.list_tracks"))
 
-    return render_template("tracks/form.html", mode="create", form_data={}, errors={})
+    return render_template(
+        "tracks/form.html",
+        mode="create",
+        form_data={},
+        errors={},
+        existing_genres=get_existing_genres(),
+    )
 
 
 @tracks_bp.route("/tracks/<int:track_id>")
@@ -133,6 +142,7 @@ def edit_track(track_id: int) -> str | Response:
                     track=track,
                     form_data=form_values,
                     errors=errors,
+                    existing_genres=get_existing_genres(),
                 ),
                 400,
             )
@@ -160,6 +170,7 @@ def edit_track(track_id: int) -> str | Response:
                     track=track,
                     form_data=form_values,
                     errors={},
+                    existing_genres=get_existing_genres(),
                 ),
                 500,
             )
@@ -183,6 +194,7 @@ def edit_track(track_id: int) -> str | Response:
         track=track,
         form_data=form_values,
         errors={},
+        existing_genres=get_existing_genres(),
     )
 
 

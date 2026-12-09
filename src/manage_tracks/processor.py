@@ -6,6 +6,7 @@ import os
 import threading
 import time
 import uuid
+from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
@@ -16,10 +17,11 @@ from flask import Flask
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from manage_tracks.genres import sync_artist_genre_cache
 from manage_tracks.metadata import Track as TrackData
 from manage_tracks.metadata import extract_track_metadata, load_json_file_paths
+from manage_tracks.models import ProcessRun, ProcessRunArtist, db
 from manage_tracks.models import Track as TrackModel
-from manage_tracks.models import db
 
 DEFAULT_MAX_THREADS = 10
 MAX_THREADS_ENV_VAR = "PROCESS_MAX_THREADS"
@@ -47,6 +49,7 @@ class ProcessSummary:
     updated_count: int = 0
     skipped_count: int = 0
     errors: list[str] = field(default_factory=list)
+    run_id: int | None = None
 
     @property
     def processed_count(self) -> int:
@@ -76,6 +79,9 @@ def process_json_tracks(
 
     total = len(file_paths)
     summary = ProcessSummary(json_path=resolved_json, total_files=total)
+    started_at = time.monotonic()
+    artist_track_counts: dict[str, int] = defaultdict(int)
+    artist_albums: dict[str, set[str]] = defaultdict(set)
 
     if on_progress is not None:
         on_progress(0, total, "", summary)
@@ -96,6 +102,10 @@ def process_json_tracks(
                         on_progress(index, total, current_name, summary)
                     continue
 
+                artist_track_counts[track_data.artist] += 1
+                if track_data.album:
+                    artist_albums[track_data.artist].add(track_data.album)
+
                 existing = db.session.scalars(
                     select(TrackModel).where(
                         TrackModel.file_location == track_data.file_location
@@ -106,6 +116,8 @@ def process_json_tracks(
                     existing.artist = track_data.artist
                     existing.album = track_data.album or None
                     existing.title = track_data.title
+                    if track_data.genre:
+                        existing.genre = track_data.genre
                     existing.track_number = track_data.track_number
                     existing.disc = track_data.disc
                     existing.extension = track_data.extension
@@ -119,6 +131,7 @@ def process_json_tracks(
                         artist=track_data.artist,
                         album=track_data.album or None,
                         title=track_data.title,
+                        genre=track_data.genre,
                         track_number=track_data.track_number,
                         disc=track_data.disc,
                         extension=track_data.extension,
@@ -134,12 +147,33 @@ def process_json_tracks(
                 if on_progress is not None:
                     on_progress(index, total, current_name, summary)
 
+    elapsed = round(max(0.0, time.monotonic() - started_at), 2)
+    run = ProcessRun(
+        json_path=resolved_json,
+        total_files=total,
+        created_count=summary.created_count,
+        updated_count=summary.updated_count,
+        skipped_count=summary.skipped_count,
+        elapsed_seconds=elapsed,
+    )
+    for artist in sorted(artist_track_counts):
+        run.artists.append(
+            ProcessRunArtist(
+                artist=artist,
+                track_count=artist_track_counts[artist],
+                album_count=len(artist_albums.get(artist, set())),
+            )
+        )
+    db.session.add(run)
+
     try:
         db.session.commit()
     except SQLAlchemyError as exc:
         db.session.rollback()
         raise ValueError(f"Database error while saving tracks: {exc}") from exc
 
+    summary.run_id = run.id
+    sync_artist_genre_cache()
     return summary
 
 
@@ -158,6 +192,7 @@ class ProcessJob:
     current_file: str = ""
     errors: list[str] = field(default_factory=list)
     error_message: str | None = None
+    run_id: int | None = None
     started_at: float = field(default_factory=time.monotonic)
     finished_at: float | None = None
 
@@ -198,6 +233,7 @@ class ProcessJob:
             "errors": list(self.errors),
             "error_message": self.error_message,
             "elapsed_seconds": self.elapsed_seconds,
+            "run_id": self.run_id,
         }
 
 
@@ -273,6 +309,7 @@ class ProcessJobManager:
                     job.updated_count = summary.updated_count
                     job.skipped_count = summary.skipped_count
                     job.errors = list(summary.errors)
+                    job.run_id = summary.run_id
                     job.current_file = ""
                     job.status = "completed"
             except Exception as exc:

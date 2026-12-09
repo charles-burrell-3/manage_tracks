@@ -8,6 +8,7 @@
 
   const startUrl = container.getAttribute("data-start-url");
   const statusUrlTemplate = container.getAttribute("data-status-url-template");
+  const reportUrlTemplate = container.getAttribute("data-report-url-template") || "";
 
   const spinnerEl = container.querySelector("[data-progress-spinner]");
   const headingEl = container.querySelector("[data-progress-heading]");
@@ -158,6 +159,15 @@
     const modalElapsedEl = modalEl.querySelector("[data-live-modal-elapsed]");
     if (modalElapsedEl) {
       modalElapsedEl.textContent = formatDuration(data.elapsed_seconds);
+    }
+    const reportLink = modalEl.querySelector("[data-live-modal-report]");
+    if (reportLink) {
+      if (reportUrlTemplate && data.run_id) {
+        reportLink.href = reportUrlTemplate.replace("0", String(data.run_id));
+        reportLink.classList.remove("d-none");
+      } else {
+        reportLink.classList.add("d-none");
+      }
     }
     modalEl.querySelector("[data-live-modal-json]").textContent = data.json_path || "";
 

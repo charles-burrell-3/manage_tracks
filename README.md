@@ -47,13 +47,13 @@ make run
 
 ## Make Targets
 
-| Target   | Description                                                       |
-|:---------|:------------------------------------------------------------------|
-| `update` | Install or update project dependencies via `uv sync` and enable git hooks |
-| `run`    | Run the local Flask development server in debug mode and open the site in a browser |
-| `test`   | Run the `pytest` unit test suite and enforce >= 80% code coverage |
-| `lint`   | Run `ruff` lint and formatting checks                             |
-| `format` | Auto-format code and apply safe lint fixes with `ruff`            |
-| `build`  | Build source and wheel distributions via `uv build`               |
-| `clean`    | Remove build, coverage, and tool cache artifacts                                  |
-| `reset-db` | Drop and recreate all database tables cleanly                                     |
+| Target     | Description                                                                         |
+|:-----------|:------------------------------------------------------------------------------------|
+| `update`   | Install or update project dependencies via `uv sync` and enable git hooks           |
+| `run`      | Run the local Flask development server in debug mode and open the site in a browser |
+| `test`     | Run the `pytest` unit test suite and enforce >= 80% code coverage                   |
+| `lint`     | Run `ruff` lint and formatting checks                                               |
+| `format`   | Auto-format code and apply safe lint fixes with `ruff`                              |
+| `build`    | Build source and wheel distributions via `uv build`                                 |
+| `clean`    | Remove build, coverage, and tool cache artifacts                                    |
+| `reset-db` | Drop and recreate all database tables cleanly                                       |

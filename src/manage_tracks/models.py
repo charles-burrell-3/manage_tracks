@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import DateTime, Float, Integer, String, Text
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -79,4 +79,91 @@ class ScanRun(db.Model):
         return (
             f"<ScanRun id={self.id!r} source_path={self.source_path!r} "
             f"files_count={self.files_count!r}>"
+        )
+
+
+class ArtistGenre(db.Model):
+    """Global artist-to-genre cache shared across all processed runs."""
+
+    __tablename__ = "artist_genres"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    artist: Mapped[str] = mapped_column(
+        String(150), unique=True, nullable=False, index=True
+    )
+    genre: Mapped[str] = mapped_column(String(80), nullable=False, default="unknown")
+    source: Mapped[str] = mapped_column(String(32), nullable=False, default="unknown")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<ArtistGenre artist={self.artist!r} genre={self.genre!r} "
+            f"source={self.source!r}>"
+        )
+
+
+class LookupGenreRule(db.Model):
+    """User-provided genre names that should trigger best-effort genre lookup."""
+
+    __tablename__ = "lookup_genre_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    genre_name: Mapped[str] = mapped_column(
+        String(80), unique=True, nullable=False, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return f"<LookupGenreRule genre_name={self.genre_name!r}>"
+
+
+class ProcessRun(db.Model):
+    """Records a completed Task 02 track-processing run for reporting."""
+
+    __tablename__ = "process_runs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    json_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    total_files: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    elapsed_seconds: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    artists: Mapped[list[ProcessRunArtist]] = relationship(
+        back_populates="process_run",
+        cascade="all, delete-orphan",
+        order_by="ProcessRunArtist.artist",
+    )
+
+    def __repr__(self) -> str:
+        return f"<ProcessRun id={self.id!r} json_path={self.json_path!r}>"
+
+
+class ProcessRunArtist(db.Model):
+    """Grouped artist summary for a specific processed run."""
+
+    __tablename__ = "process_run_artists"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    process_run_id: Mapped[int] = mapped_column(
+        ForeignKey("process_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    artist: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
+    track_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    album_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+    process_run: Mapped[ProcessRun] = relationship(back_populates="artists")
+
+    def __repr__(self) -> str:
+        return (
+            f"<ProcessRunArtist run_id={self.process_run_id!r} "
+            f"artist={self.artist!r} tracks={self.track_count!r}>"
         )
