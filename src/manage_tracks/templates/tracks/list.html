@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import page_header, empty_state, track_actions, delete_modal %}
+
+{% block title %}Tracks · Manage Tracks{% endblock %}
+
+{% block content %}
+  {{ page_header(
+    "Tracks",
+    "Browse, search, and manage your track library.",
+    url_for("tracks.create_track"),
+    "Add Track"
+  ) }}
+
+  <form method="get" action="{{ url_for('tracks.list_tracks') }}" class="row g-2 mb-4">
+    <div class="col-12 col-md-8 col-lg-6">
+      <div class="input-group">
+        <span class="input-group-text"><i class="bi bi-search"></i></span>
+        <input
+          type="search"
+          name="q"
+          class="form-control"
+          placeholder="Search by title, artist, album, or genre..."
+          value="{{ query_text }}"
+          aria-label="Search tracks"
+        >
+        {% if query_text %}
+          <a href="{{ url_for('tracks.list_tracks') }}" class="btn btn-outline-secondary">Clear</a>
+        {% endif %}
+        <button type="submit" class="btn btn-outline-primary">Search</button>
+      </div>
+    </div>
+  </form>
+
+  {% if tracks %}
+    <div class="card shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light-subtle">
+            <tr>
+              <th scope="col">Title</th>
+              <th scope="col">Artist</th>
+              <th scope="col" class="d-none d-md-table-cell">Album</th>
+              <th scope="col" class="d-none d-lg-table-cell">Genre</th>
+              <th scope="col" class="d-none d-sm-table-cell text-end">Duration</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for track in tracks %}
+              {% set modal_id = "deleteTrackModal-" ~ track.id %}
+              <tr>
+                <td class="fw-medium">
+                  <a href="{{ url_for('tracks.detail_track', track_id=track.id) }}" class="text-decoration-none">
+                    {{ track.title }}
+                  </a>
+                </td>
+                <td>{{ track.artist }}</td>
+                <td class="d-none d-md-table-cell text-body-secondary">{{ track.album or "—" }}</td>
+                <td class="d-none d-lg-table-cell">
+                  {% if track.genre %}
+                    <span class="badge text-bg-secondary">{{ track.genre }}</span>
+                  {% else %}
+                    <span class="text-body-secondary">—</span>
+                  {% endif %}
+                </td>
+                <td class="d-none d-sm-table-cell text-end font-monospace">{{ track.formatted_duration }}</td>
+                <td class="text-end">{{ track_actions(track, modal_id) }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% for track in tracks %}
+      {{ delete_modal(
+        "deleteTrackModal-" ~ track.id,
+        track.title,
+        url_for("tracks.delete_track", track_id=track.id)
+      ) }}
+    {% endfor %}
+  {% else %}
+    {% if query_text %}
+      {{ empty_state(
+        "No matching tracks",
+        'No tracks matched "' ~ query_text ~ '". Try a different search term.',
+        url_for("tracks.list_tracks"),
+        "Show All Tracks"
+      ) }}
+    {% else %}
+      {{ empty_state(
+        "No tracks yet",
+        "Get started by adding your first track to the library.",
+        url_for("tracks.create_track"),
+        "Add Track"
+      ) }}
+    {% endif %}
+  {% endif %}
+{% endblock %}

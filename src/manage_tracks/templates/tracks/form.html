@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import text_field, textarea_field, form_actions %}
+{% from "macros/ui.html" import page_header %}
+
+{% set is_edit = mode == "edit" %}
+
+{% block title %}{{ "Edit Track" if is_edit else "Add Track" }} · Manage Tracks{% endblock %}
+
+{% block content %}
+  {{ page_header(
+    "Edit Track" if is_edit else "Add Track",
+    "Update track details below." if is_edit else "Fill in the details for your new track."
+  ) }}
+
+  <div class="row">
+    <div class="col-12 col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <form method="post" novalidate>
+            <div class="row">
+              <div class="col-12 col-md-6">
+                {{ text_field(
+                  "title",
+                  "Title",
+                  value=form_data.get("title", ""),
+                  required=True,
+                  placeholder="e.g. Midnight City",
+                  error=errors.get("title")
+                ) }}
+              </div>
+              <div class="col-12 col-md-6">
+                {{ text_field(
+                  "artist",
+                  "Artist",
+                  value=form_data.get("artist", ""),
+                  required=True,
+                  placeholder="e.g. M83",
+                  error=errors.get("artist")
+                ) }}
+              </div>
+            </div>
+
+            <div class="row">
+              <div class="col-12 col-md-4">
+                {{ text_field(
+                  "album",
+                  "Album",
+                  value=form_data.get("album", ""),
+                  placeholder="Optional album name",
+                  error=errors.get("album")
+                ) }}
+              </div>
+              <div class="col-12 col-md-4">
+                {{ text_field(
+                  "genre",
+                  "Genre",
+                  value=form_data.get("genre", ""),
+                  placeholder="e.g. Electronic",
+                  error=errors.get("genre")
+                ) }}
+              </div>
+              <div class="col-12 col-md-4">
+                {{ text_field(
+                  "duration_seconds",
+                  "Duration (seconds)",
+                  value=form_data.get("duration_seconds", ""),
+                  field_type="number",
+                  placeholder="e.g. 243",
+                  help_text="Enter total length in seconds.",
+                  min_val=0,
+                  error=errors.get("duration_seconds")
+                ) }}
+              </div>
+            </div>
+
+            {{ textarea_field(
+              "notes",
+              "Notes",
+              value=form_data.get("notes", ""),
+              rows=4,
+              placeholder="Optional notes, BPM, key, or mood...",
+              error=errors.get("notes")
+            ) }}
+
+            {{ form_actions(
+              "Update Track" if is_edit else "Create Track",
+              url_for("tracks.detail_track", track_id=track.id) if is_edit else url_for("tracks.list_tracks")
+            ) }}
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

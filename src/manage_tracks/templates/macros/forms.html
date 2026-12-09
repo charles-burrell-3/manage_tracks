@@ -1,0 +1,104 @@
+{% macro text_field(
+  name,
+  label,
+  value="",
+  field_type="text",
+  required=False,
+  placeholder="",
+  error=None,
+  help_text=None,
+  min_val=None
+) %}
+  <div class="mb-3">
+    <label for="{{ name }}" class="form-label fw-medium">
+      {{ label }}{% if required %} <span class="text-danger">*</span>{% endif %}
+    </label>
+    <input
+      type="{{ field_type }}"
+      class="form-control{% if error %} is-invalid{% endif %}"
+      id="{{ name }}"
+      name="{{ name }}"
+      value="{{ value }}"
+      placeholder="{{ placeholder }}"
+      {% if required %}required{% endif %}
+      {% if min_val is not none %}min="{{ min_val }}"{% endif %}
+    >
+    {% if error %}
+      <div class="invalid-feedback">{{ error }}</div>
+    {% elif help_text %}
+      <div class="form-text">{{ help_text }}</div>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro textarea_field(name, label, value="", rows=4, placeholder="", error=None) %}
+  <div class="mb-3">
+    <label for="{{ name }}" class="form-label fw-medium">{{ label }}</label>
+    <textarea
+      class="form-control{% if error %} is-invalid{% endif %}"
+      id="{{ name }}"
+      name="{{ name }}"
+      rows="{{ rows }}"
+      placeholder="{{ placeholder }}"
+    >{{ value }}</textarea>
+    {% if error %}
+      <div class="invalid-feedback">{{ error }}</div>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro form_actions(submit_label="Save", cancel_url="/") %}
+  <div class="d-flex flex-column flex-sm-row gap-2 pt-2">
+    <button type="submit" class="btn btn-primary">
+      <i class="bi bi-check-lg me-1"></i>{{ submit_label }}
+    </button>
+    <a href="{{ cancel_url }}" class="btn btn-outline-secondary">Cancel</a>
+  </div>
+{% endmacro %}
+
+
+{% macro directory_picker_field(
+  name,
+  label,
+  value="",
+  required=False,
+  placeholder="No folder selected",
+  error=None,
+  help_text=None,
+  picker_title="Choose Directory",
+  allow_create=False
+) %}
+  <div class="mb-3">
+    <label for="{{ name }}" class="form-label fw-medium">
+      {{ label }}{% if required %} <span class="text-danger">*</span>{% endif %}
+    </label>
+    <div class="input-group has-validation">
+      <input
+        type="text"
+        class="form-control font-monospace{% if error %} is-invalid{% endif %}"
+        id="{{ name }}"
+        name="{{ name }}"
+        value="{{ value }}"
+        placeholder="{{ placeholder }}"
+        {% if required %}required{% endif %}
+      >
+      <button
+        type="button"
+        class="btn btn-outline-secondary"
+        data-bs-toggle="modal"
+        data-bs-target="#directoryPickerModal"
+        data-dir-picker-target="#{{ name }}"
+        data-dir-picker-title="{{ picker_title }}"
+        {% if allow_create %}data-dir-picker-allow-create="true"{% endif %}
+      >
+        <i class="bi bi-folder2-open me-1" aria-hidden="true"></i>Choose&hellip;
+      </button>
+      {% if error %}
+        <div class="invalid-feedback">{{ error }}</div>
+      {% endif %}
+    </div>
+    {% if help_text and not error %}
+      <div class="form-text">{{ help_text }}</div>
+    {% endif %}
+  </div>
+{% endmacro %}

@@ -1,0 +1,32 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## Semantic Versioning Overview
+
+Version numbers follow the `MAJOR.MINOR.PATCH` format (e.g., `v1.2.3`):
+
+- **MAJOR** (`X.0.0`): Incremented for incompatible or breaking changes (such as removing features, changing JSON schemas, or altering required APIs).
+- **MINOR** (`0.Y.0`): Incremented when adding new, backward-compatible functionality (e.g., new web UI features, routes, or options).
+- **PATCH** (`0.0.Z`): Incremented for backward-compatible bug fixes, documentation updates, and minor internal improvements.
+- **Pre-1.0 (`0.Y.Z`)**: While the major version is `0`, the project is in initial development and anything may change at any time.
+
+When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unreleased]` into a dated `## [vX.Y.Z] - YYYY-MM-DD` section grouped under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`.
+
+## [Unreleased]
+
+## [v0.1.0] - 2026-12-09 — "Acid Raindrops" (Pre-Release)
+
+### Added
+- Tracked git pre-commit hook (`.githooks/pre-commit`) that runs `ruff` lint/format checks and `pytest` (>= 80% coverage) before each commit.
+- Ability to create a new destination folder directly inside the directory picker modal (`POST /api/browse/mkdir`).
+- Web-based Bootstrap directory picker modal (`/api/browse`) for selecting source and destination directories, plus customizable JSON output filename.
+- Task 01: Recursive audio file scanner (`.mp3`, `.m4a`, `.wav`, `.ogg`) with JSON file-tree export, `ScanRun` history model, Bootstrap completion popup modal, and `REQUIREMENTS.md`.
+- Initial Flask application factory (`create_app`) and Blueprint structure managed with `uv`.
+- SQLAlchemy `Track` model with full CRUD routes (list, create, view, edit, delete).
+- Responsive Bootstrap 5 UI with reusable Jinja2 templates and macros.
+- Light and dark theme switcher persisted in `localStorage` with OS preference detection.
+- `Makefile`, `README.md`, `CHANGELOG.md`, `ruff` linting, and `pytest` suite enforcing >= 80% coverage.
