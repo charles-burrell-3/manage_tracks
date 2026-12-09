@@ -75,6 +75,22 @@ def _parse_int(value: object, default: int) -> int:
         return default
 
 
+def build_track_hash(
+    artist: str,
+    album: str,
+    disc: int,
+    track_number: int,
+    title: str,
+) -> str:
+    """Produce deduplication hash: '{artist}::{album}::{disc}-{track}-{title}'.
+
+    Both ``disc`` and ``track_number`` are zero-padded when less than 10.
+    """
+    disc_str = f"0{disc}" if disc < 10 else str(disc)
+    track_str = f"0{track_number}" if track_number < 10 else str(track_number)
+    return f"{artist}::{album}::{disc_str}-{track_str}-{title}"
+
+
 def compute_file_hash(filepath: Path) -> str:
     """Compute a deterministic SHA-256 hash of an audio file."""
     digest = hashlib.sha256()
@@ -109,7 +125,7 @@ def extract_track_metadata(filepath: str | Path) -> Track:
     samplerate = int(tag.samplerate or 0)
     raw_genre = (getattr(tag, "genre", None) or "").strip()
     genre = raw_genre or None
-    track_hash = compute_file_hash(resolved)
+    track_hash = build_track_hash(artist, album, disc, track_number, title)
 
     return Track(
         artist=artist,

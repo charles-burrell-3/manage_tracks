@@ -77,15 +77,21 @@ def run_report(run_id: int) -> str:
     filter_mode = request.args.get("filter", "all").strip().lower()
 
     artists = report["artists"]
+    tracks = report["tracks"]
     if filter_mode == "unknown":
         artists = [row for row in artists if row["is_unknown"]]
+        allowed = {row["artist"] for row in artists}
+        tracks = [t for t in tracks if t["artist"] in allowed]
     elif filter_mode == "lookup":
         artists = [row for row in artists if row["is_lookup_eligible"]]
+        allowed = {row["artist"] for row in artists}
+        tracks = [t for t in tracks if t["artist"] in allowed]
 
     return render_template(
         "reports/detail.html",
         report=report,
         artists=artists,
+        tracks=tracks,
         filter_mode=filter_mode,
         existing_genres=get_existing_genres(),
         lookup_rules=list_lookup_genre_rules(),

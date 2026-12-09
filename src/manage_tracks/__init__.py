@@ -11,6 +11,7 @@ import click
 from flask import Flask
 from sqlalchemy import inspect, text
 
+from manage_tracks.genres import init_genre_cache_file
 from manage_tracks.models import db
 from manage_tracks.routes import register_blueprints
 
@@ -49,12 +50,14 @@ def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
     app = Flask(__name__, instance_relative_config=True)
 
     default_db_path = Path(app.instance_path) / "manage_tracks.db"
+    default_genre_cache = Path(app.instance_path) / "genre_cache.json"
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY", "dev-secret-key"),
         SQLALCHEMY_DATABASE_URI=os.environ.get(
             "DATABASE_URL", f"sqlite:///{default_db_path}"
         ),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        GENRE_CACHE_FILE=os.environ.get("GENRE_CACHE_FILE", str(default_genre_cache)),
     )
 
     if test_config is not None:
@@ -68,6 +71,7 @@ def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
     with app.app_context():
         db.create_all()
         _ensure_track_columns()
+        init_genre_cache_file()
 
     @app.cli.command("reset-db")
     def reset_db_command() -> None:

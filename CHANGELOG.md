@@ -18,6 +18,11 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+### Added
+- Task 04: External JSON genre cache (`GENRE_CACHE_FILE`, created on launch from DB, hydrated into fresh DBs, and reloaded from DB after every genre save).
+- Deduplication track hash format `{artist}::{album}::{disc:02d}-{track:02d}-{title}` stored in `tracks` and `process_run_tracks` and displayed on Run Reports with duplicate highlighting.
+- Persistent `ProcessRunTrack` storage per run, **Saved** indicators on `/`, `/process`, and `/reports/`, and one-click **Re-process** controls for past runs.
+
 ## [v0.3.0] - 2026-12-09 — "Chameleon" (Pre-Release)
 
 ### Added

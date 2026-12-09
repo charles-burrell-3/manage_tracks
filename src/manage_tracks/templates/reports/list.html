@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros/ui.html" import page_header, empty_state %}
+{% from "macros/ui.html" import page_header, empty_state, process_progress_widget %}
 
 {% block title %}Run Reports · Manage Tracks{% endblock %}
 
@@ -43,9 +43,16 @@
       </div>
 
       {% if run_summaries %}
+        {{ process_progress_widget(
+          url_for("process.start_process_job"),
+          url_for("process.process_job_status", job_id="__JOB_ID__"),
+          url_for("tracks.list_tracks"),
+          url_for("reports.run_report", run_id=0)
+        ) }}
+
         <div class="card shadow-sm">
           <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
-            <h2 class="h6 mb-0">Processed Runs</h2>
+            <h2 class="h6 mb-0">Saved Processed Runs</h2>
             <span class="badge text-bg-secondary">{{ run_summaries | length }}</span>
           </div>
           <div class="table-responsive">
@@ -54,17 +61,22 @@
                 <tr>
                   <th scope="col">Run</th>
                   <th scope="col">JSON File</th>
+                  <th scope="col" class="text-end">Tracks</th>
                   <th scope="col" class="text-end">Artists</th>
                   <th scope="col" class="text-end">Unknown Genres</th>
                   <th scope="col" class="d-none d-md-table-cell text-end">Time</th>
-                  <th scope="col" class="text-end">Report</th>
+                  <th scope="col" class="text-end">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {% for item in run_summaries %}
                   <tr>
-                    <td class="fw-semibold">#{{ item.run.id }}</td>
+                    <td class="fw-semibold text-nowrap">
+                      #{{ item.run.id }}
+                      <span class="badge text-bg-success ms-1">Saved</span>
+                    </td>
                     <td class="text-break font-monospace">{{ item.run.json_path }}</td>
+                    <td class="text-end font-monospace">{{ item.run.tracks | length }}</td>
                     <td class="text-end fw-semibold">{{ item.artist_count }}</td>
                     <td class="text-end">
                       {% if item.unknown_count %}
@@ -76,13 +88,24 @@
                     <td class="d-none d-md-table-cell text-end font-monospace text-body-secondary">
                       {{ "%.1f"|format(item.run.elapsed_seconds) }}s
                     </td>
-                    <td class="text-end">
+                    <td class="text-end text-nowrap">
                       <a
                         href="{{ url_for('reports.run_report', run_id=item.run.id) }}"
-                        class="btn btn-primary btn-sm"
+                        class="btn btn-primary btn-sm me-1"
                       >
-                        <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>View Report
+                        <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>Report
                       </a>
+                      <form
+                        method="post"
+                        action="{{ url_for('process.process_tracks') }}"
+                        class="d-inline js-process-form"
+                        data-json-path="{{ item.run.json_path }}"
+                      >
+                        <input type="hidden" name="json_path" value="{{ item.run.json_path }}">
+                        <button type="submit" class="btn btn-outline-secondary btn-sm">
+                          <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Re-process
+                        </button>
+                      </form>
                     </td>
                   </tr>
                 {% endfor %}
@@ -100,4 +123,8 @@
       {% endif %}
     </div>
   </div>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/process_progress.js') }}"></script>
 {% endblock %}

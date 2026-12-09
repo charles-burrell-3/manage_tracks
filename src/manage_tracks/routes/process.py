@@ -7,7 +7,12 @@ from sqlalchemy import select
 from werkzeug.wrappers.response import Response
 
 from manage_tracks.models import ScanRun, db
-from manage_tracks.processor import ProcessSummary, job_manager, process_json_tracks
+from manage_tracks.processor import (
+    ProcessSummary,
+    job_manager,
+    latest_runs_by_json_path,
+    process_json_tracks,
+)
 
 process_bp = Blueprint("process", __name__)
 
@@ -95,6 +100,7 @@ def process_tracks() -> str | tuple[str, int]:
                 render_template(
                     "process/index.html",
                     scans=_available_scans(),
+                    saved_runs_by_path=latest_runs_by_json_path(),
                     active_json_paths=job_manager.active_json_paths(),
                     form_data=form_data,
                     errors=errors,
@@ -111,6 +117,7 @@ def process_tracks() -> str | tuple[str, int]:
                 render_template(
                     "process/index.html",
                     scans=_available_scans(),
+                    saved_runs_by_path=latest_runs_by_json_path(),
                     active_json_paths=job_manager.active_json_paths(),
                     form_data=form_data,
                     errors=errors,
@@ -122,6 +129,7 @@ def process_tracks() -> str | tuple[str, int]:
     return render_template(
         "process/index.html",
         scans=_available_scans(),
+        saved_runs_by_path=latest_runs_by_json_path(),
         active_json_paths=job_manager.active_json_paths(),
         form_data=form_data,
         errors=errors,

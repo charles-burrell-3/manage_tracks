@@ -68,3 +68,20 @@ Group all artists for each processed run, maintain a global artist genre cache a
   - Allow providing genres for `"unknown"` artists and editing existing genres for any artist on both the Run Report and Global Genre Cache pages—including mass inline edits (**Save All Changes**) and bulk assignment to selected artists (**Apply to Selected**)—with HTML5 `<datalist>` autocomplete populated from existing known genres in the database.
   - Provide a **Global Genre Cache** page (`/reports/genres`) to inspect, sync, edit, and manage a user-provided list of genres (`LookupGenreRule`, e.g., `Other`, `Misc`) that should also trigger best-effort auto-lookup.
   - Perform best-effort genre lookup (`POST /reports/genres/lookup` via iTunes Search API with MusicBrainz fallback) for any artist whose genre is `"unknown"` or belongs to the user-provided lookup list.
+
+
+# Task 04
+
+## Overview
+Persist the global genre cache in an external JSON file that survives fresh databases, generate standardized deduplication track hashes stored in the DB and shown on run reports, and persist all processed runs and their tracks in the DB with clear UI indicators and re-processing support.
+
+## Requirements
+- **External JSON Genre Cache**:
+  - On application launch (`create_app`), create an external JSON genre cache file (`GENRE_CACHE_FILE`, defaulting to `instance/genre_cache.json`) from the DB if not present; if already present, hydrate the DB from it so even a brand-new DB retains cached genres.
+  - Whenever genre edits or reports are saved, update the database first and then reload/rewrite the JSON cache file from the DB.
+- **Deduplication Track Hashes**:
+  - Compute each track's deduplication hash as `{artist}::{album}::{disc}-{track_number}-{title}`, zero-padding both `disc` and `track_number` when less than `10` (e.g., `01-03`).
+  - Store `track_hash` in the database (`tracks` and `process_run_tracks`) and display it on the Run Report (`/reports/<run_id>`) with duplicate hash highlighting.
+- **Saved Past Runs & Re-Processing**:
+  - Store every processed run (`ProcessRun`) and all of its processed tracks (`ProcessRunTrack`) in SQLAlchemy so past runs do not need to be reprocessed.
+  - Clearly indicate saved past runs on `/`, `/process`, and `/reports/` with direct links to their saved reports and a **Re-process** option to re-run any past run on demand.

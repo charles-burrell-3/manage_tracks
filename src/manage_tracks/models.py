@@ -39,7 +39,9 @@ class Track(db.Model):
     file_location: Mapped[str | None] = mapped_column(
         String(1024), nullable=True, index=True
     )
-    track_hash: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    track_hash: Mapped[str | None] = mapped_column(
+        String(512), nullable=True, index=True
+    )
     bitrate: Mapped[float | None] = mapped_column(Float, nullable=True)
     bitdepth: Mapped[int | None] = mapped_column(Integer, nullable=True)
     samplerate: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -142,9 +144,44 @@ class ProcessRun(db.Model):
         cascade="all, delete-orphan",
         order_by="ProcessRunArtist.artist",
     )
+    tracks: Mapped[list[ProcessRunTrack]] = relationship(
+        back_populates="process_run",
+        cascade="all, delete-orphan",
+        order_by="ProcessRunTrack.track_hash",
+    )
 
     def __repr__(self) -> str:
         return f"<ProcessRun id={self.id!r} json_path={self.json_path!r}>"
+
+
+class ProcessRunTrack(db.Model):
+    """Stores each track processed during a specific run for reports and dedup."""
+
+    __tablename__ = "process_run_tracks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    process_run_id: Mapped[int] = mapped_column(
+        ForeignKey("process_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    track_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tracks.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    artist: Mapped[str] = mapped_column(String(150), nullable=False)
+    album: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    disc: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    track_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    extension: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    file_location: Mapped[str] = mapped_column(String(1024), nullable=False)
+    track_hash: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
+
+    process_run: Mapped[ProcessRun] = relationship(back_populates="tracks")
+
+    def __repr__(self) -> str:
+        return (
+            f"<ProcessRunTrack run_id={self.process_run_id!r} "
+            f"track_hash={self.track_hash!r}>"
+        )
 
 
 class ProcessRunArtist(db.Model):

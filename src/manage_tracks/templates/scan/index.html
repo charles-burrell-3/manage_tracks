@@ -82,8 +82,19 @@
               </thead>
               <tbody>
                 {% for run in recent_scans %}
+                  {% set saved_run = saved_runs_by_path.get(run.output_path) if saved_runs_by_path is defined else None %}
                   <tr>
-                    <td class="text-break font-monospace">{{ run.source_path }}</td>
+                    <td class="text-break font-monospace">
+                      {{ run.source_path }}
+                      {% if saved_run %}
+                        <a
+                          href="{{ url_for('reports.run_report', run_id=saved_run.id) }}"
+                          class="badge text-bg-success text-decoration-none ms-1"
+                        >
+                          Saved #{{ saved_run.id }}
+                        </a>
+                      {% endif %}
+                    </td>
                     <td class="d-none d-md-table-cell text-break font-monospace text-body-secondary">
                       {{ run.output_path }}
                     </td>
@@ -100,11 +111,13 @@
                         <button
                           type="submit"
                           class="btn btn-outline-primary btn-sm"
-                          title="Process tracks from this JSON"
+                          title="{{ 'Re-process tracks from this JSON' if saved_run else 'Process tracks from this JSON' }}"
                           {% if is_running %}disabled{% endif %}
                         >
                           {% if is_running %}
                             <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Processing&hellip;
+                          {% elif saved_run %}
+                            <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Re-process
                           {% else %}
                             <i class="bi bi-cpu me-1" aria-hidden="true"></i>Process
                           {% endif %}
