@@ -113,6 +113,12 @@
               <i class="bi bi-magic me-1" aria-hidden="true"></i>Auto-Lookup Genres ({{ report.lookup_eligible_count }})
             </button>
           </form>
+          <form method="post" action="{{ url_for('dedup.run_deduplication') }}" class="d-inline">
+            <input type="hidden" name="run_id" value="{{ report.run.id }}">
+            <button type="submit" class="btn btn-outline-success btn-sm">
+              <i class="bi bi-stars me-1" aria-hidden="true"></i>Deduplicate
+            </button>
+          </form>
           <form
             method="post"
             action="{{ url_for('process.process_tracks') }}"

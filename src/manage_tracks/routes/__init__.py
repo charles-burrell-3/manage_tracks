@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from flask import Flask
 
+from manage_tracks.routes.dedup import dedup_bp
 from manage_tracks.routes.process import process_bp
 from manage_tracks.routes.reports import reports_bp
 from manage_tracks.routes.scan import scan_bp
@@ -15,4 +16,5 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(scan_bp)
     app.register_blueprint(process_bp)
     app.register_blueprint(reports_bp)
+    app.register_blueprint(dedup_bp)
     app.register_blueprint(tracks_bp)

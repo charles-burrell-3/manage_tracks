@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import page_header, empty_state %}
+
+{% block title %}Deduplicate Tracks · Manage Tracks{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-10">
+      {{ page_header(
+        "Deduplicate Tracks",
+        "Select a processed run to group tracks by hash and mark golden tracks using the quality rubric."
+      ) }}
+
+      {% if run_cards %}
+        <div class="card shadow-sm mb-4">
+          <div class="card-body">
+            <form method="post" action="{{ url_for('dedup.run_deduplication') }}" class="row g-3 align-items-end">
+              <div class="col-12 col-md-8">
+                <label for="run_id" class="form-label fw-medium">Select Processed Run</label>
+                <select id="run_id" name="run_id" class="form-select" required>
+                  {% for item in run_cards %}
+                    <option value="{{ item.run.id }}">
+                      Run #{{ item.run.id }} — {{ item.run.json_path }} ({{ item.track_count }} tracks, {{ item.duplicate_potential }} duplicates)
+                    </option>
+                  {% endfor %}
+                </select>
+              </div>
+              <div class="col-12 col-md-4 d-grid">
+                <button type="submit" class="btn btn-primary">
+                  <i class="bi bi-stars me-1" aria-hidden="true"></i>Run Deduplication
+                </button>
+              </div>
+            </form>
+            <div class="form-text mt-2">
+              Golden track rubric: Extension Precedence &rarr; Sample Rate &rarr; Bit Rate &rarr; Bit Depth &rarr; Random.
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm">
+          <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+            <h2 class="h6 mb-0">Available Runs</h2>
+            <span class="badge text-bg-secondary">{{ run_cards | length }}</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead>
+                <tr>
+                  <th scope="col">Run</th>
+                  <th scope="col">JSON File</th>
+                  <th scope="col" class="text-end">Tracks</th>
+                  <th scope="col" class="text-end">Duplicates</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in run_cards %}
+                  <tr>
+                    <td class="fw-semibold">#{{ item.run.id }}</td>
+                    <td class="text-break font-monospace">{{ item.run.json_path }}</td>
+                    <td class="text-end font-monospace">{{ item.track_count }}</td>
+                    <td class="text-end">
+                      {% if item.duplicate_potential %}
+                        <span class="badge text-bg-warning">{{ item.duplicate_potential }}</span>
+                      {% else %}
+                        <span class="badge text-bg-secondary">0</span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if item.run.deduplicated_at %}
+                        <span class="badge text-bg-success">
+                          <i class="bi bi-check-circle me-1" aria-hidden="true"></i>{{ item.golden_count }} Golden
+                        </span>
+                      {% else %}
+                        <span class="badge text-bg-secondary">Pending</span>
+                      {% endif %}
+                    </td>
+                    <td class="text-end text-nowrap">
+                      {% if item.run.deduplicated_at %}
+                        <a
+                          href="{{ url_for('dedup.dedup_report', run_id=item.run.id) }}"
+                          class="btn btn-outline-secondary btn-sm me-1"
+                        >
+                          <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>Report
+                        </a>
+                      {% endif %}
+                      <form method="post" action="{{ url_for('dedup.run_deduplication') }}" class="d-inline">
+                        <input type="hidden" name="run_id" value="{{ item.run.id }}">
+                        <button
+                          type="submit"
+                          class="btn {{ 'btn-outline-primary' if item.run.deduplicated_at else 'btn-primary' }} btn-sm"
+                        >
+                          <i class="bi bi-stars me-1" aria-hidden="true"></i>{{ "Re-run" if item.run.deduplicated_at else "Deduplicate" }}
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% else %}
+        {{ empty_state(
+          "No processed runs available",
+          "Process a scanned JSON file first before running deduplication.",
+          url_for("process.process_tracks"),
+          "Go to Process"
+        ) }}
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}
