@@ -107,3 +107,27 @@ Allow the user to select a processed run for deduplication, group tracks in that
 - **Database Persistence & Report**:
   - Persist `is_golden` on both `tracks` and `process_run_tracks` (plus `golden_reason` and `ProcessRun.deduplicated_at`).
   - Present a Deduplication Report (`/dedup/<run_id>`) showing Total Tracks, Golden Tracks, Duplicates, Clashing Groups, filters (`All Groups`, `Clashes Only`, `Golden Only`), and the winning rubric reason for each group.
+
+
+# Task 06
+
+## Overview
+Plan copying golden tracks from their original file paths into a structured folder hierarchy underneath a user-specified base folder, save the planned destination paths in the database, and present a preview report without copying any files yet.
+
+## Requirements
+- **Destination Folder Selection**:
+  - Provide a web interface (`/copy/`) allowing the user to select a deduplicated run and pick (or create) a destination root folder via the Bootstrap directory picker.
+- **Target Folder Hierarchy**:
+  - Construct each golden track's planned destination path underneath the chosen base folder using:
+    ```text
+    <base_folder>/
+    └── Artist/
+        └── Release (Album)/
+            └── Disc <NN>/
+                └── <track_filename>
+    ```
+  - Sanitize filesystem-unsafe characters and fall back to `Unknown Artist` / `Unknown Album` when metadata is absent.
+- **Dry-Run Report & Database Persistence**:
+  - Do **not** copy any audio files or create track subdirectories on disk during this step.
+  - Save the planned `destination_path` for all golden tracks in SQLAlchemy (`tracks.destination_path`, `process_run_tracks.destination_path`, and `process_runs.copy_destination_root`).
+  - Present a hierarchical Copy Plan Report (`/copy/<run_id>`) displaying `Artist` → `Release (Album)` → `Disc` → `[tracks]` with original and planned destination paths.

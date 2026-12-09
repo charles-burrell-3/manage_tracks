@@ -73,6 +73,12 @@
         </div>
 
         <div class="d-flex flex-wrap gap-2">
+          <a
+            href="{{ url_for('copy.copy_planner', run_id=report.run.id) }}"
+            class="btn btn-success btn-sm"
+          >
+            <i class="bi bi-folder-check me-1" aria-hidden="true"></i>Plan Copy
+          </a>
           <form method="post" action="{{ url_for('dedup.run_deduplication') }}" class="d-inline">
             <input type="hidden" name="run_id" value="{{ report.run.id }}">
             <button type="submit" class="btn btn-outline-primary btn-sm">

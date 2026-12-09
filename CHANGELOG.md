@@ -18,6 +18,11 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+### Added
+- Task 06: Golden-track copy planner (`copy_planner.py`) building `Artist / Release (Album) / Disc / [tracks]` destinations, persisting `destination_path` in SQLAlchemy (`tracks` & `process_run_tracks`) without copying files, and presenting the `/copy` planner and `/copy/<run_id>` hierarchical preview report UI.
+- MIT `LICENSE`, SPDX license metadata in `pyproject.toml`, and license badge in `README.md`.
+- GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `ruff` lint/format checks, `pytest` (>= 80% coverage), and `uv build`, plus status and stack badges in `README.md`.
+
 ## [v0.5.0] - 2026-12-09 — "Earthshine" (Pre-Release)
 
 ### Added

@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import directory_picker_field %}
+{% from "macros/ui.html" import page_header, empty_state, directory_picker_modal %}
+
+{% block title %}Copy Golden Tracks · Manage Tracks{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-10">
+      {{ page_header(
+        "Plan Golden Track Copy",
+        "Choose a deduplicated run and a destination root folder to build the Artist / Release / Disc folder structure and save planned destinations to the database (no files are copied yet)."
+      ) }}
+
+      {% if run_items %}
+        <div class="card shadow-sm mb-4">
+          <div class="card-body p-4">
+            <form method="post" novalidate>
+              <div class="mb-3">
+                <label for="run_id" class="form-label fw-medium">
+                  Deduplicated Run <span class="text-danger">*</span>
+                </label>
+                <select
+                  id="run_id"
+                  name="run_id"
+                  class="form-select{% if errors.get('run_id') %} is-invalid{% endif %}"
+                  required
+                >
+                  {% for item in run_items %}
+                    <option
+                      value="{{ item.run.id }}"
+                      {% if form_data.get('run_id') == (item.run.id | string) %}selected{% endif %}
+                    >
+                      Run #{{ item.run.id }} — {{ item.run.json_path }} ({{ item.golden_count }} golden tracks)
+                    </option>
+                  {% endfor %}
+                </select>
+                {% if errors.get("run_id") %}
+                  <div class="invalid-feedback">{{ errors.get("run_id") }}</div>
+                {% endif %}
+              </div>
+
+              {{ directory_picker_field(
+                "dest_dir",
+                "Destination Base Folder",
+                value=form_data.get("dest_dir", ""),
+                required=True,
+                placeholder="Click Choose… to select or create a destination folder",
+                help_text="Folder structure underneath will be: Artist / Release (Album) / Disc / [tracks]. No files will be copied yet.",
+                error=errors.get("dest_dir"),
+                picker_title="Choose Destination Base Folder",
+                allow_create=True
+              ) }}
+
+              <div class="d-grid d-sm-flex justify-content-sm-end pt-2">
+                <button type="submit" class="btn btn-primary px-4">
+                  <i class="bi bi-folder-check me-2" aria-hidden="true"></i>Build Copy Plan Report
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card shadow-sm">
+          <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+            <h2 class="h6 mb-0">Runs &amp; Saved Copy Plans</h2>
+            <span class="badge text-bg-secondary">{{ run_items | length }}</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead>
+                <tr>
+                  <th scope="col">Run</th>
+                  <th scope="col">Destination Root</th>
+                  <th scope="col" class="text-end">Golden Tracks</th>
+                  <th scope="col" class="text-end">Planned</th>
+                  <th scope="col" class="text-end">Report</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for item in run_items %}
+                  <tr>
+                    <td class="fw-semibold">#{{ item.run.id }}</td>
+                    <td class="text-break font-monospace text-body-secondary">
+                      {{ item.run.copy_destination_root or "Not planned yet" }}
+                    </td>
+                    <td class="text-end font-monospace">{{ item.golden_count }}</td>
+                    <td class="text-end">
+                      {% if item.planned_count %}
+                        <span class="badge text-bg-success">{{ item.planned_count }} saved</span>
+                      {% else %}
+                        <span class="badge text-bg-secondary">0</span>
+                      {% endif %}
+                    </td>
+                    <td class="text-end">
+                      {% if item.planned_count %}
+                        <a
+                          href="{{ url_for('copy.copy_report', run_id=item.run.id) }}"
+                          class="btn btn-outline-primary btn-sm"
+                        >
+                          <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>View Plan
+                        </a>
+                      {% else %}
+                        <span class="text-body-secondary">—</span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% else %}
+        {{ empty_state(
+          "No processed runs available",
+          "Process and deduplicate a run first before planning golden track copies.",
+          url_for("dedup.select_run"),
+          "Go to Deduplicate"
+        ) }}
+      {% endif %}
+    </div>
+  </div>
+
+  {{ directory_picker_modal(
+    "directoryPickerModal",
+    url_for("scan.browse_directories"),
+    url_for("scan.create_browse_directory")
+  ) }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/dir_picker.js') }}"></script>
+{% endblock %}

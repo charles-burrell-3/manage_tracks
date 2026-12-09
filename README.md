@@ -1,5 +1,19 @@
 # Manage Tracks
 
+[![CI](https://github.com/charles-burrell-3/manage_tracks/actions/workflows/ci.yml/badge.svg)](https://github.com/charles-burrell-3/manage_tracks/actions/workflows/ci.yml)
+[![Latest Tag](https://img.shields.io/github/v/tag/charles-burrell-3/manage_tracks?include_prereleases&label=version)](https://github.com/charles-burrell-3/manage_tracks/tags)
+[![Last Commit](https://img.shields.io/github/last-commit/charles-burrell-3/manage_tracks)](https://github.com/charles-burrell-3/manage_tracks/commits/main)
+[![Repo Size](https://img.shields.io/github/repo-size/charles-burrell-3/manage_tracks)](https://github.com/charles-burrell-3/manage_tracks)
+[![License: MIT](https://img.shields.io/github/license/charles-burrell-3/manage_tracks)](LICENSE)
+
+![Python 3.13+](https://img.shields.io/badge/python-3.13%2B-3776AB?logo=python&logoColor=white)
+![Flask](https://img.shields.io/badge/Flask-3.x-000000?logo=flask&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2.x-D71F00?logo=sqlalchemy&logoColor=white)
+![Bootstrap 5](https://img.shields.io/badge/Bootstrap-5.3-7952B3?logo=bootstrap&logoColor=white)
+![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)
+![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)
+![Tests](https://img.shields.io/badge/tests-pytest%20%E2%89%A580%25%20cov-0A9EDC?logo=pytest&logoColor=white)
+
 # Details
 
 ## Developer

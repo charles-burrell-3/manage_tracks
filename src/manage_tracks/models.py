@@ -39,6 +39,7 @@ class Track(db.Model):
     file_location: Mapped[str | None] = mapped_column(
         String(1024), nullable=True, index=True
     )
+    destination_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     track_hash: Mapped[str | None] = mapped_column(
         String(512), nullable=True, index=True
     )
@@ -139,6 +140,9 @@ class ProcessRun(db.Model):
     deduplicated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    copy_destination_root: Mapped[str | None] = mapped_column(
+        String(1024), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
@@ -180,6 +184,7 @@ class ProcessRunTrack(db.Model):
     bitdepth: Mapped[int | None] = mapped_column(Integer, nullable=True)
     samplerate: Mapped[int | None] = mapped_column(Integer, nullable=True)
     file_location: Mapped[str] = mapped_column(String(1024), nullable=False)
+    destination_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     track_hash: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
     is_golden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     golden_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
