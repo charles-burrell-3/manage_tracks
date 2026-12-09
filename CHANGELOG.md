@@ -18,6 +18,8 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.5.0] - 2026-12-09 — "Earthshine" (Pre-Release)
+
 ### Added
 - Task 05: Track deduplication engine (`deduplication.py`) grouping run tracks by `track_hash`, selecting golden tracks via the quality rubric (extension precedence → sample rate → bit rate → bit depth → random), persisting `is_golden` in SQLAlchemy (`tracks` & `process_run_tracks`), and presenting the `/dedup` run selector and `/dedup/<run_id>` deduplication report UI.
 
