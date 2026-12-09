@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import directory_picker_field, text_field %}
+{% from "macros/ui.html" import page_header, completion_modal, directory_picker_modal %}
+
+{% block title %}Scan Audio Files · Manage Tracks{% endblock %}
+
+{% block content %}
+  <div class="row justify-content-center">
+    <div class="col-12 col-lg-8">
+      {{ page_header(
+        "Scan Audio Files",
+        "Choose a source folder on disk or an external drive, pick a destination folder, and name the JSON file to export."
+      ) }}
+
+      <div class="card shadow-sm mb-4">
+        <div class="card-body p-4">
+          <form method="post" novalidate>
+            {{ directory_picker_field(
+              "source_path",
+              "Source Directory (Disk or External Hard Drive)",
+              value=form_data.get("source_path", ""),
+              required=True,
+              placeholder="Click Choose… to select a source folder",
+              help_text="All subdirectories under this folder will be scanned recursively for .mp3, .m4a, .wav, and .ogg files.",
+              error=errors.get("source_path"),
+              picker_title="Choose Source Directory"
+            ) }}
+
+            {{ directory_picker_field(
+              "dest_dir",
+              "Destination Directory",
+              value=form_data.get("dest_dir", ""),
+              required=True,
+              placeholder="Click Choose… to select a destination folder",
+              help_text="Folder where the generated JSON file will be saved. You can also create a new folder in the picker.",
+              error=errors.get("dest_dir"),
+              picker_title="Choose Destination Directory",
+              allow_create=True
+            ) }}
+
+            {{ text_field(
+              "output_filename",
+              "Generated JSON Filename",
+              value=form_data.get("output_filename", "tracks_tree.json"),
+              required=True,
+              placeholder="tracks_tree.json",
+              help_text="If no file extension is provided, .json will be added automatically.",
+              error=errors.get("output_filename")
+            ) }}
+
+            <div class="d-grid d-sm-flex justify-content-sm-end pt-2">
+              <button type="submit" class="btn btn-primary px-4">
+                <i class="bi bi-folder-symlink me-2"></i>Scan &amp; Save JSON
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {% if recent_scans %}
+        <div class="card shadow-sm">
+          <div class="card-header bg-transparent d-flex justify-content-between align-items-center">
+            <h2 class="h6 mb-0">Recent Scans</h2>
+            <span class="badge text-bg-secondary">{{ recent_scans | length }}</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 small">
+              <thead>
+                <tr>
+                  <th scope="col">Source</th>
+                  <th scope="col" class="d-none d-md-table-cell">Output File</th>
+                  <th scope="col" class="text-end">Files</th>
+                  <th scope="col" class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for run in recent_scans %}
+                  <tr>
+                    <td class="text-break font-monospace">{{ run.source_path }}</td>
+                    <td class="d-none d-md-table-cell text-break font-monospace text-body-secondary">
+                      {{ run.output_path }}
+                    </td>
+                    <td class="text-end fw-semibold">{{ run.files_count }}</td>
+                    <td class="text-end">
+                      <form
+                        method="post"
+                        action="{{ url_for('scan.delete_scan', scan_id=run.id) }}"
+                        class="d-inline"
+                      >
+                        <button
+                          type="submit"
+                          class="btn btn-outline-danger btn-sm"
+                          title="Remove from history"
+                          aria-label="Remove scan {{ run.id }} from history"
+                        >
+                          <i class="bi bi-trash"></i>
+                        </button>
+                      </form>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {{ directory_picker_modal(
+    "directoryPickerModal",
+    url_for("scan.browse_directories"),
+    url_for("scan.create_browse_directory")
+  ) }}
+
+  {% if scan_result %}
+    {{ completion_modal(
+      "scanCompleteModal",
+      "Scan Complete",
+      scan_result.files_count,
+      scan_result.source_path,
+      scan_result.output_path
+    ) }}
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/dir_picker.js') }}"></script>
+  {% if scan_result %}
+    <script>
+      document.addEventListener("DOMContentLoaded", function () {
+        var modalEl = document.getElementById("scanCompleteModal");
+        if (modalEl && window.bootstrap) {
+          window.bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        }
+      });
+    </script>
+  {% endif %}
+{% endblock %}

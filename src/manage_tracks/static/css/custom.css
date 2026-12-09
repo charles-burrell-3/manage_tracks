@@ -1,0 +1,17 @@
+/* Minimal custom overrides relying on Bootstrap 5 CSS variables */
+
+.border-dashed {
+  border-style: dashed;
+  border-color: var(--bs-border-color);
+  background-color: var(--bs-body-bg);
+}
+
+[data-bs-theme="dark"] .card {
+  border-color: var(--bs-border-color-translucent);
+}
+
+
+.dir-picker-list {
+  max-height: 320px;
+  overflow-y: auto;
+}

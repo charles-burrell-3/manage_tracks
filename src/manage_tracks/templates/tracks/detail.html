@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import page_header, delete_modal %}
+
+{% block title %}{{ track.title }} · Manage Tracks{% endblock %}
+
+{% block content %}
+  {{ page_header(track.title, "by " ~ track.artist) }}
+
+  <div class="row g-4">
+    <div class="col-12 col-lg-8">
+      <div class="card shadow-sm">
+        <div class="card-body">
+          <dl class="row mb-0">
+            <dt class="col-sm-3 text-body-secondary">Artist</dt>
+            <dd class="col-sm-9">{{ track.artist }}</dd>
+
+            <dt class="col-sm-3 text-body-secondary">Album</dt>
+            <dd class="col-sm-9">{{ track.album or "—" }}</dd>
+
+            <dt class="col-sm-3 text-body-secondary">Genre</dt>
+            <dd class="col-sm-9">
+              {% if track.genre %}
+                <span class="badge text-bg-secondary">{{ track.genre }}</span>
+              {% else %}
+                —
+              {% endif %}
+            </dd>
+
+            <dt class="col-sm-3 text-body-secondary">Duration</dt>
+            <dd class="col-sm-9 font-monospace">{{ track.formatted_duration }}</dd>
+
+            <dt class="col-sm-3 text-body-secondary">Notes</dt>
+            <dd class="col-sm-9 mb-0">{{ track.notes or "No notes added." }}</dd>
+          </dl>
+        </div>
+        <div class="card-footer d-flex flex-wrap gap-2 justify-content-between align-items-center">
+          <a href="{{ url_for('tracks.list_tracks') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i>Back to Tracks
+          </a>
+          <div class="d-flex gap-2">
+            <a href="{{ url_for('tracks.edit_track', track_id=track.id) }}" class="btn btn-primary btn-sm">
+              <i class="bi bi-pencil me-1"></i>Edit
+            </a>
+            <button
+              type="button"
+              class="btn btn-outline-danger btn-sm"
+              data-bs-toggle="modal"
+              data-bs-target="#deleteDetailModal"
+            >
+              <i class="bi bi-trash me-1"></i>Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {{ delete_modal(
+    "deleteDetailModal",
+    track.title,
+    url_for("tracks.delete_track", track_id=track.id)
+  ) }}
+{% endblock %}

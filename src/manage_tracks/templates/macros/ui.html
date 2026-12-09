@@ -1,0 +1,227 @@
+{% macro page_header(title, subtitle="", action_url=None, action_label=None) %}
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+      <h1 class="h2 mb-1">{{ title }}</h1>
+      {% if subtitle %}
+        <p class="text-body-secondary mb-0">{{ subtitle }}</p>
+      {% endif %}
+    </div>
+    {% if action_url and action_label %}
+      <div>
+        <a href="{{ action_url }}" class="btn btn-primary">
+          <i class="bi bi-plus-lg me-1"></i>{{ action_label }}
+        </a>
+      </div>
+    {% endif %}
+  </div>
+{% endmacro %}
+
+{% macro empty_state(title, message, action_url=None, action_label=None) %}
+  <div class="card border-dashed text-center py-5 px-3">
+    <div class="card-body">
+      <i class="bi bi-music-note-beamed fs-1 text-body-secondary mb-3 d-block"></i>
+      <h2 class="h5">{{ title }}</h2>
+      <p class="text-body-secondary mb-4">{{ message }}</p>
+      {% if action_url and action_label %}
+        <a href="{{ action_url }}" class="btn btn-primary">
+          <i class="bi bi-plus-lg me-1"></i>{{ action_label }}
+        </a>
+      {% endif %}
+    </div>
+  </div>
+{% endmacro %}
+
+{% macro track_actions(track, modal_id) %}
+  <div class="btn-group btn-group-sm" role="group" aria-label="Actions for {{ track.title }}">
+    <a
+      href="{{ url_for('tracks.detail_track', track_id=track.id) }}"
+      class="btn btn-outline-secondary"
+      title="View"
+    >
+      <i class="bi bi-eye"></i>
+      <span class="d-none d-xl-inline ms-1">View</span>
+    </a>
+    <a
+      href="{{ url_for('tracks.edit_track', track_id=track.id) }}"
+      class="btn btn-outline-primary"
+      title="Edit"
+    >
+      <i class="bi bi-pencil"></i>
+      <span class="d-none d-xl-inline ms-1">Edit</span>
+    </a>
+    <button
+      type="button"
+      class="btn btn-outline-danger"
+      data-bs-toggle="modal"
+      data-bs-target="#{{ modal_id }}"
+      title="Delete"
+    >
+      <i class="bi bi-trash"></i>
+      <span class="d-none d-xl-inline ms-1">Delete</span>
+    </button>
+  </div>
+{% endmacro %}
+
+{% macro delete_modal(modal_id, item_name, delete_url) %}
+  <div
+    class="modal fade"
+    id="{{ modal_id }}"
+    tabindex="-1"
+    aria-labelledby="{{ modal_id }}-label"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5" id="{{ modal_id }}-label">Delete Track</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          Are you sure you want to delete <strong>{{ item_name }}</strong>? This action cannot be undone.
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+          <form method="post" action="{{ delete_url }}" class="d-inline">
+            <button type="submit" class="btn btn-danger">Delete</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endmacro %}
+
+
+{% macro completion_modal(modal_id, title, files_count, source_path, output_path) %}
+  <div
+    class="modal fade"
+    id="{{ modal_id }}"
+    tabindex="-1"
+    aria-labelledby="{{ modal_id }}-label"
+    aria-hidden="true"
+  >
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5 d-flex align-items-center gap-2" id="{{ modal_id }}-label">
+            <i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i>
+            <span>{{ title }}</span>
+          </h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="text-center py-2 mb-3">
+            <div class="display-5 fw-semibold">{{ files_count }}</div>
+            <div class="text-body-secondary">
+              {{ "file read" if files_count == 1 else "files read" }}
+            </div>
+          </div>
+          <dl class="row small mb-0">
+            <dt class="col-sm-3 text-body-secondary">Source</dt>
+            <dd class="col-sm-9 text-break font-monospace">{{ source_path }}</dd>
+            <dt class="col-sm-3 text-body-secondary">Saved to</dt>
+            <dd class="col-sm-9 text-break font-monospace mb-0">{{ output_path }}</dd>
+          </dl>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endmacro %}
+
+
+{% macro directory_picker_modal(modal_id, browse_url, mkdir_url="") %}
+  <div
+    class="modal fade"
+    id="{{ modal_id }}"
+    tabindex="-1"
+    aria-labelledby="{{ modal_id }}-label"
+    aria-hidden="true"
+    data-browse-url="{{ browse_url }}"
+    data-mkdir-url="{{ mkdir_url }}"
+  >
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title fs-5 d-flex align-items-center gap-2" id="{{ modal_id }}-label">
+            <i class="bi bi-folder2-open text-primary" aria-hidden="true"></i>
+            <span data-picker-title>Choose Directory</span>
+          </h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="d-flex flex-wrap gap-2 mb-3" data-picker-shortcuts></div>
+
+          <div class="input-group input-group-sm mb-2">
+            <button
+              type="button"
+              class="btn btn-outline-secondary"
+              data-picker-up
+              title="Go up one folder"
+            >
+              <i class="bi bi-arrow-up" aria-hidden="true"></i> Up
+            </button>
+            <input
+              type="text"
+              class="form-control font-monospace bg-body-tertiary"
+              data-picker-current
+              readonly
+              aria-label="Current directory path"
+            >
+          </div>
+
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="form-check form-switch mb-0">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                role="switch"
+                id="{{ modal_id }}-hidden"
+                data-picker-hidden
+              >
+              <label class="form-check-label small text-body-secondary" for="{{ modal_id }}-hidden">
+                Show hidden folders
+              </label>
+            </div>
+            <button
+              type="button"
+              class="btn btn-outline-primary btn-sm d-none"
+              data-picker-new-folder-toggle
+            >
+              <i class="bi bi-folder-plus me-1" aria-hidden="true"></i>New Folder
+            </button>
+          </div>
+
+          <div class="input-group input-group-sm mb-3 d-none" data-picker-new-folder-form>
+            <input
+              type="text"
+              class="form-control"
+              placeholder="New folder name"
+              aria-label="New folder name"
+              data-picker-new-folder-input
+            >
+            <button type="button" class="btn btn-primary" data-picker-new-folder-create>
+              Create
+            </button>
+            <button type="button" class="btn btn-outline-secondary" data-picker-new-folder-cancel>
+              Cancel
+            </button>
+          </div>
+
+          <div class="alert alert-warning py-2 small d-none" role="alert" data-picker-error></div>
+
+          <div class="list-group dir-picker-list" data-picker-list></div>
+        </div>
+        <div class="modal-footer d-flex justify-content-between align-items-center">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+            Cancel
+          </button>
+          <button type="button" class="btn btn-primary" data-picker-select>
+            <i class="bi bi-check-lg me-1" aria-hidden="true"></i>Select This Folder
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endmacro %}
