@@ -15,34 +15,50 @@ from manage_tracks.genres import init_genre_cache_file
 from manage_tracks.models import db
 from manage_tracks.routes import register_blueprints
 
-_TRACK_EXTRA_COLUMNS: dict[str, str] = {
-    "track_number": "INTEGER",
-    "disc": "INTEGER NOT NULL DEFAULT 1",
-    "extension": "VARCHAR(16)",
-    "file_location": "VARCHAR(1024)",
-    "track_hash": "VARCHAR(128)",
-    "bitrate": "FLOAT",
-    "bitdepth": "INTEGER",
-    "samplerate": "INTEGER",
+_EXTRA_TABLE_COLUMNS: dict[str, dict[str, str]] = {
+    "tracks": {
+        "track_number": "INTEGER",
+        "disc": "INTEGER NOT NULL DEFAULT 1",
+        "extension": "VARCHAR(16)",
+        "file_location": "VARCHAR(1024)",
+        "track_hash": "VARCHAR(512)",
+        "bitrate": "FLOAT",
+        "bitdepth": "INTEGER",
+        "samplerate": "INTEGER",
+        "is_golden": "BOOLEAN NOT NULL DEFAULT 0",
+    },
+    "process_runs": {
+        "deduplicated_at": "DATETIME",
+    },
+    "process_run_tracks": {
+        "bitrate": "FLOAT",
+        "bitdepth": "INTEGER",
+        "samplerate": "INTEGER",
+        "is_golden": "BOOLEAN NOT NULL DEFAULT 0",
+        "golden_reason": "VARCHAR(32)",
+    },
 }
 
 
-def _ensure_track_columns() -> None:
-    """Add new Task 02 columns to existing local SQLite databases if missing."""
+def _ensure_extra_columns() -> None:
+    """Add new schema columns to existing local SQLite databases if missing."""
     inspector = inspect(db.engine)
-    if "tracks" not in inspector.get_table_names():
-        return
-    existing_cols = {col["name"] for col in inspector.get_columns("tracks")}
-    missing = [
-        (name, col_type)
-        for name, col_type in _TRACK_EXTRA_COLUMNS.items()
-        if name not in existing_cols
-    ]
-    if not missing:
+    tables = set(inspector.get_table_names())
+    statements: list[str] = []
+    for table_name, columns in _EXTRA_TABLE_COLUMNS.items():
+        if table_name not in tables:
+            continue
+        existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
+        for col_name, col_type in columns.items():
+            if col_name not in existing_cols:
+                statements.append(
+                    f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type}"
+                )
+    if not statements:
         return
     with db.engine.begin() as conn:
-        for name, col_type in missing:
-            conn.execute(text(f"ALTER TABLE tracks ADD COLUMN {name} {col_type}"))
+        for stmt in statements:
+            conn.execute(text(stmt))
 
 
 def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
@@ -70,7 +86,7 @@ def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
 
     with app.app_context():
         db.create_all()
-        _ensure_track_columns()
+        _ensure_extra_columns()
         init_genre_cache_file()
 
     @app.cli.command("reset-db")

@@ -81,6 +81,7 @@ def test_create_track_success(app: Flask, client: FlaskClient) -> None:
             "album": "The Dark Side of the Moon",
             "genre": "Progressive Rock",
             "duration_seconds": "169",
+            "file_location": "/music/pink_floyd/breathe.mp3",
             "notes": "Classic opener",
         },
         follow_redirects=True,
@@ -94,6 +95,7 @@ def test_create_track_success(app: Flask, client: FlaskClient) -> None:
         track = db.session.query(Track).filter_by(title="Breathe").one()
         assert track.artist == "Pink Floyd"
         assert track.duration_seconds == 169
+        assert track.file_location == "/music/pink_floyd/breathe.mp3"
 
 
 def test_create_track_validation_errors(client: FlaskClient) -> None:

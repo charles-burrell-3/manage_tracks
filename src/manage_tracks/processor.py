@@ -179,6 +179,9 @@ def process_json_tracks(
                 disc=track_data.disc,
                 track_number=track_data.track_number,
                 extension=track_data.extension,
+                bitrate=track_data.bitrate,
+                bitdepth=track_data.bitdepth,
+                samplerate=track_data.samplerate,
                 file_location=track_data.file_location,
                 track_hash=track_data.track_hash,
             )

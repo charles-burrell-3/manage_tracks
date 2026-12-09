@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from flask_sqlalchemy import SQLAlchemy
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -45,6 +45,7 @@ class Track(db.Model):
     bitrate: Mapped[float | None] = mapped_column(Float, nullable=True)
     bitdepth: Mapped[int | None] = mapped_column(Integer, nullable=True)
     samplerate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_golden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
@@ -135,6 +136,9 @@ class ProcessRun(db.Model):
     updated_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     skipped_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     elapsed_seconds: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    deduplicated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
@@ -172,8 +176,13 @@ class ProcessRunTrack(db.Model):
     disc: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     track_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     extension: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    bitrate: Mapped[float | None] = mapped_column(Float, nullable=True)
+    bitdepth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    samplerate: Mapped[int | None] = mapped_column(Integer, nullable=True)
     file_location: Mapped[str] = mapped_column(String(1024), nullable=False)
     track_hash: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
+    is_golden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    golden_reason: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     process_run: Mapped[ProcessRun] = relationship(back_populates="tracks")
 

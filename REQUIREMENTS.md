@@ -85,3 +85,25 @@ Persist the global genre cache in an external JSON file that survives fresh data
 - **Saved Past Runs & Re-Processing**:
   - Store every processed run (`ProcessRun`) and all of its processed tracks (`ProcessRunTrack`) in SQLAlchemy so past runs do not need to be reprocessed.
   - Clearly indicate saved past runs on `/`, `/process`, and `/reports/` with direct links to their saved reports and a **Re-process** option to re-run any past run on demand.
+
+
+# Task 05
+
+## Overview
+Allow the user to select a processed run for deduplication, group tracks in that run by deduplication hash, mark golden tracks in the database using a deterministic quality rubric (with random tie-breaking), and present a deduplication report.
+
+## Requirements
+- **Run Selection**:
+  - Provide a web interface (`/dedup/`) allowing the user to select any saved processed run for deduplication (plus a **Deduplicate** shortcut on each Run Report).
+- **Hash Grouping & Golden Track Rubric**:
+  - Group all tracks in the selected run by `track_hash`.
+  - For single-entry hashes, mark the track as `is_golden = True` (`Single Entry`).
+  - For clashing hashes (2+ tracks sharing a hash), select the golden track by moving down the rubric chain:
+    1. Higher extension precedence (`mp3 > mp2 > mp1 > m4a > wav > ogg > other`)
+    2. Higher sample rate
+    3. Higher bit rate
+    4. Higher bit depth
+    5. Random choice if all metrics tie
+- **Database Persistence & Report**:
+  - Persist `is_golden` on both `tracks` and `process_run_tracks` (plus `golden_reason` and `ProcessRun.deduplicated_at`).
+  - Present a Deduplication Report (`/dedup/<run_id>`) showing Total Tracks, Golden Tracks, Duplicates, Clashing Groups, filters (`All Groups`, `Clashes Only`, `Golden Only`), and the winning rubric reason for each group.

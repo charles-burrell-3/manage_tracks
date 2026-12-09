@@ -19,6 +19,11 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 ## [Unreleased]
 
 ### Added
+- Task 05: Track deduplication engine (`deduplication.py`) grouping run tracks by `track_hash`, selecting golden tracks via the quality rubric (extension precedence → sample rate → bit rate → bit depth → random), persisting `is_golden` in SQLAlchemy (`tracks` & `process_run_tracks`), and presenting the `/dedup` run selector and `/dedup/<run_id>` deduplication report UI.
+
+## [v0.4.0] - 2026-12-09 — "Dance Hall Days" (Pre-Release)
+
+### Added
 - Task 04: External JSON genre cache (`GENRE_CACHE_FILE`, created on launch from DB, hydrated into fresh DBs, and reloaded from DB after every genre save).
 - Deduplication track hash format `{artist}::{album}::{disc:02d}-{track:02d}-{title}` stored in `tracks` and `process_run_tracks` and displayed on Run Reports with duplicate highlighting.
 - Persistent `ProcessRunTrack` storage per run, **Saved** indicators on `/`, `/process`, and `/reports/`, and one-click **Re-process** controls for past runs.

@@ -22,6 +22,7 @@ def _parse_track_form(
     album = form_data.get("album", "").strip() or None
     genre = form_data.get("genre", "").strip() or None
     duration_raw = form_data.get("duration_seconds", "").strip()
+    file_location = form_data.get("file_location", "").strip() or None
     notes = form_data.get("notes", "").strip() or None
 
     errors: dict[str, str] = {}
@@ -45,6 +46,7 @@ def _parse_track_form(
         "album": album,
         "genre": genre,
         "duration_seconds": duration_seconds,
+        "file_location": file_location,
         "notes": notes,
     }
     return cleaned, errors
@@ -64,6 +66,7 @@ def list_tracks() -> str:
                 Track.artist.ilike(pattern),
                 Track.album.ilike(pattern),
                 Track.genre.ilike(pattern),
+                Track.file_location.ilike(pattern),
             )
         )
 
@@ -156,6 +159,11 @@ def edit_track(track_id: int) -> str | Response:
             if isinstance(cleaned["duration_seconds"], int)
             else None
         )
+        track.file_location = (
+            cleaned["file_location"]
+            if isinstance(cleaned["file_location"], str)
+            else None
+        )
         track.notes = cleaned["notes"] if isinstance(cleaned["notes"], str) else None
 
         try:
@@ -186,6 +194,7 @@ def edit_track(track_id: int) -> str | Response:
         "duration_seconds": (
             "" if track.duration_seconds is None else str(track.duration_seconds)
         ),
+        "file_location": track.file_location or "",
         "notes": track.notes or "",
     }
     return render_template(

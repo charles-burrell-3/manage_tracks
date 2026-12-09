@@ -74,6 +74,15 @@
               </div>
             </div>
 
+            {{ text_field(
+              "file_location",
+              "File Path",
+              value=form_data.get("file_location", ""),
+              placeholder="/Volumes/Music/Artist/Album/track.mp3",
+              help_text="Full path to the audio file on disk.",
+              error=errors.get("file_location")
+            ) }}
+
             {{ textarea_field(
               "notes",
               "Notes",

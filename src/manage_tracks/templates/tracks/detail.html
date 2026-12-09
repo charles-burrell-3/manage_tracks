@@ -57,7 +57,14 @@
 
             {% if track.track_hash %}
               <dt class="col-sm-3 text-body-secondary">Track Hash</dt>
-              <dd class="col-sm-9 text-break font-monospace small">{{ track.track_hash }}</dd>
+              <dd class="col-sm-9 text-break font-monospace small">
+                {{ track.track_hash }}
+                {% if track.is_golden %}
+                  <span class="badge text-bg-success ms-1">
+                    <i class="bi bi-star-fill me-1" aria-hidden="true"></i>Golden
+                  </span>
+                {% endif %}
+              </dd>
             {% endif %}
 
             <dt class="col-sm-3 text-body-secondary">Notes</dt>
