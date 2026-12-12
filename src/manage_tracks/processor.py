@@ -126,6 +126,7 @@ def process_json_tracks(
                     existing.bitrate = track_data.bitrate
                     existing.bitdepth = track_data.bitdepth
                     existing.samplerate = track_data.samplerate
+                    existing.release_year = track_data.release_year
                     processed_records.append((track_data, existing))
                     summary.updated_count += 1
                 else:
@@ -142,6 +143,7 @@ def process_json_tracks(
                         bitrate=track_data.bitrate,
                         bitdepth=track_data.bitdepth,
                         samplerate=track_data.samplerate,
+                        release_year=track_data.release_year,
                     )
                     db.session.add(record)
                     processed_records.append((track_data, record))
@@ -182,6 +184,7 @@ def process_json_tracks(
                 bitrate=track_data.bitrate,
                 bitdepth=track_data.bitdepth,
                 samplerate=track_data.samplerate,
+                release_year=track_data.release_year,
                 file_location=track_data.file_location,
                 track_hash=track_data.track_hash,
             )

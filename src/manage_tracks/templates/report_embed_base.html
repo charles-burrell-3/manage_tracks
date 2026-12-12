@@ -1,0 +1,52 @@
+{% from "macros/alerts.html" import render_flashes %}
+<!doctype html>
+<html lang="en" data-bs-theme="light">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Report · Manage Tracks{% endblock %}</title>
+    <script>
+      (function () {
+        var stored = localStorage.getItem("theme");
+        var preferred = window.matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
+        document.documentElement.setAttribute("data-bs-theme", stored || preferred);
+      })();
+    </script>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+      integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
+      crossorigin="anonymous"
+    >
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+      rel="stylesheet"
+    >
+    <link
+      href="{{ url_for('static', filename='css/custom.css') }}"
+      rel="stylesheet"
+    >
+  </head>
+  <body class="bg-body report-compact">
+    <div class="container-fluid p-3">
+      {{ render_flashes() }}
+      {% block content %}{% endblock %}
+    </div>
+
+    <script
+      src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+      integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+      crossorigin="anonymous"
+    ></script>
+    <script>
+      window.addEventListener("storage", function (event) {
+        if (event.key === "theme" && event.newValue) {
+          document.documentElement.setAttribute("data-bs-theme", event.newValue);
+        }
+      });
+    </script>
+    {% block scripts %}{% endblock %}
+  </body>
+</html>

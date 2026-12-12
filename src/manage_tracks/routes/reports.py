@@ -69,9 +69,8 @@ def list_reports() -> str:
     )
 
 
-@reports_bp.route("/<int:run_id>")
-def run_report(run_id: int) -> str:
-    """Display the grouped artist and global genre report for a processed run."""
+def _render_run_report(run_id: int, template_name: str) -> str:
+    """Shared helper to render either the outer report page or its iframe content."""
     run = db.get_or_404(ProcessRun, run_id)
     report = build_run_report(run)
     filter_mode = request.args.get("filter", "all").strip().lower()
@@ -88,7 +87,7 @@ def run_report(run_id: int) -> str:
         tracks = [t for t in tracks if t["artist"] in allowed]
 
     return render_template(
-        "reports/detail.html",
+        template_name,
         report=report,
         artists=artists,
         tracks=tracks,
@@ -96,6 +95,18 @@ def run_report(run_id: int) -> str:
         existing_genres=get_existing_genres(),
         lookup_rules=list_lookup_genre_rules(),
     )
+
+
+@reports_bp.route("/<int:run_id>")
+def run_report(run_id: int) -> str:
+    """Display the outer Run Report page hosting the report in an iframe."""
+    return _render_run_report(run_id, "reports/detail.html")
+
+
+@reports_bp.route("/<int:run_id>/frame")
+def run_report_frame(run_id: int) -> str:
+    """Render the compact, scrollable Run Report inside an iframe."""
+    return _render_run_report(run_id, "reports/detail_frame.html")
 
 
 @reports_bp.route("/genres")

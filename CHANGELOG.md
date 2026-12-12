@@ -19,6 +19,8 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 ## [Unreleased]
 
 ### Added
+- Task 07: Compact I-Frame report architecture (`report_embed_base.html`, `report_iframe` macro, `.report-compact` styling, live light/dark iframe theme sync) for Run Reports, Deduplication Reports, and Copy Plan Reports.
+- Release year extraction (`release_year` on `Track` and `ProcessRunTrack`) and per-run **Top 10 Groups**, **Top 10 Genres**, and **Top 10 Release Years** summary tables in Run Reports.
 - Task 06: Golden-track copy planner (`copy_planner.py`) building `Artist / Release (Album) / Disc / [tracks]` destinations, persisting `destination_path` in SQLAlchemy (`tracks` & `process_run_tracks`) without copying files, and presenting the `/copy` planner and `/copy/<run_id>` hierarchical preview report UI.
 - MIT `LICENSE`, SPDX license metadata in `pyproject.toml`, and license badge in `README.md`.
 - GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `ruff` lint/format checks, `pytest` (>= 80% coverage), and `uv build`, plus status and stack badges in `README.md`.

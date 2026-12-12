@@ -72,9 +72,8 @@ def run_deduplication() -> Response:
     return redirect(url_for("dedup.dedup_report", run_id=run.id))
 
 
-@dedup_bp.route("/<int:run_id>")
-def dedup_report(run_id: int) -> str:
-    """Display the deduplication report for a processed run."""
+def _render_dedup_report(run_id: int, template_name: str) -> str:
+    """Shared helper to render either the outer dedup report or its iframe."""
     run = db.get_or_404(ProcessRun, run_id)
     report = build_dedup_report(run)
     filter_mode = request.args.get("filter", "all").strip().lower()
@@ -90,8 +89,20 @@ def dedup_report(run_id: int) -> str:
         ]
 
     return render_template(
-        "dedup/report.html",
+        template_name,
         report=report,
         groups=groups,
         filter_mode=filter_mode,
     )
+
+
+@dedup_bp.route("/<int:run_id>")
+def dedup_report(run_id: int) -> str:
+    """Display the outer Deduplication Report page hosting the report in an iframe."""
+    return _render_dedup_report(run_id, "dedup/report.html")
+
+
+@dedup_bp.route("/<int:run_id>/frame")
+def dedup_report_frame(run_id: int) -> str:
+    """Render the compact Deduplication Report inside an iframe."""
+    return _render_dedup_report(run_id, "dedup/report_frame.html")

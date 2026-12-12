@@ -46,6 +46,7 @@ class Track:
     samplerate: int
     disc: int = field(default_factory=lambda: 1)
     genre: str | None = None
+    release_year: int | None = None
 
     def extension_precedence(self) -> int:
         """Return the order of precedence for this extension.
@@ -73,6 +74,19 @@ def _parse_int(value: object, default: int) -> int:
         return int(head)
     except ValueError:
         return default
+
+
+def _parse_year(value: object) -> int | None:
+    """Extract a 4-digit release year from a tag value such as '1969-09-26'."""
+    if value is None:
+        return None
+    if isinstance(value, int):
+        return value if 1000 <= value <= 9999 else None
+    raw = str(value).strip()
+    if len(raw) >= 4 and raw[:4].isdigit():
+        year = int(raw[:4])
+        return year if 1000 <= year <= 9999 else None
+    return None
 
 
 def build_track_hash(
@@ -125,6 +139,7 @@ def extract_track_metadata(filepath: str | Path) -> Track:
     samplerate = int(tag.samplerate or 0)
     raw_genre = (getattr(tag, "genre", None) or "").strip()
     genre = raw_genre or None
+    release_year = _parse_year(getattr(tag, "year", None))
     track_hash = build_track_hash(artist, album, disc, track_number, title)
 
     return Track(
@@ -140,6 +155,7 @@ def extract_track_metadata(filepath: str | Path) -> Track:
         samplerate=samplerate,
         disc=disc,
         genre=genre,
+        release_year=release_year,
     )
 
 

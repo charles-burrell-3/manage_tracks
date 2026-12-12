@@ -131,3 +131,20 @@ Plan copying golden tracks from their original file paths into a structured fold
   - Do **not** copy any audio files or create track subdirectories on disk during this step.
   - Save the planned `destination_path` for all golden tracks in SQLAlchemy (`tracks.destination_path`, `process_run_tracks.destination_path`, and `process_runs.copy_destination_root`).
   - Present a hierarchical Copy Plan Report (`/copy/<run_id>`) displaying `Artist` → `Release (Album)` → `Disc` → `[tracks]` with original and planned destination paths.
+
+
+# Task 07
+
+## Overview
+Clean up the report UI by embedding every report inside its own scrollable compact I-Frame with smaller typography, and add a Top 10 summary (Groups, Genres, and Release Years) for every processed run.
+
+## Requirements
+- **Compact I-Frame Reports**:
+  - Embed all reports—Run Report (`/reports/<run_id>` → `/reports/<run_id>/frame`), Deduplication Report (`/dedup/<run_id>` → `/dedup/<run_id>/frame`), and Copy Plan Report (`/copy/<run_id>` → `/copy/<run_id>/frame`)—inside their own scrollable `<iframe>` so users do not need to scroll the entire outer page.
+  - Use a dedicated compact embedded layout (`report_embed_base.html` + `.report-compact` CSS) with smaller text and dense Bootstrap tables so all details fit cleanly without widening the screen, while syncing light/dark theme changes with the parent page.
+- **Run Top 10 Report**:
+  - Capture `release_year` from audio metadata (`TinyTag.year`) and persist it in SQLAlchemy (`tracks.release_year` and `process_run_tracks.release_year`).
+  - For each processed run, compute and display:
+    - **Top 10 Groups** (artists ranked by track count)
+    - **Top 10 Genres** (ranked by track count using the global genre cache)
+    - **Top 10 Release Years** (ranked by track count)

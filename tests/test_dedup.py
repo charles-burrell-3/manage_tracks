@@ -227,13 +227,19 @@ def test_dedup_routes_and_db_golden_marking(
         "/dedup/run", data={"run_id": "9999"}, follow_redirects=True
     ).get_data(as_text=True)
 
-    # Run deduplication via POST /dedup/run
+    # Run deduplication via POST /dedup/run -> outer page with iframe
     run_resp = client.post(
         "/dedup/run", data={"run_id": str(run_id)}, follow_redirects=True
     )
     assert run_resp.status_code == 200
-    body = run_resp.get_data(as_text=True)
-    assert "Deduplication complete" in body
+    outer_body = run_resp.get_data(as_text=True)
+    assert "Deduplication complete" in outer_body
+    assert f"/dedup/{run_id}/frame" in outer_body
+
+    frame_resp = client.get(f"/dedup/{run_id}/frame")
+    assert frame_resp.status_code == 200
+    body = frame_resp.get_data(as_text=True)
+    assert "report-compact" in body
     assert "Extension Precedence" in body
     assert "Single Entry" in body
     assert "Golden" in body
@@ -244,13 +250,13 @@ def test_dedup_routes_and_db_golden_marking(
         assert db.session.get(Track, t2_id).is_golden is False
         assert db.session.get(Track, t3_id).is_golden is True
 
-    # Filter views work cleanly
-    clash_resp = client.get(f"/dedup/{run_id}?filter=clashes")
+    # Filter views work cleanly inside the iframe
+    clash_resp = client.get(f"/dedup/{run_id}/frame?filter=clashes")
     clash_body = clash_resp.get_data(as_text=True)
     assert "Band::Alb::01-01-Song A" in clash_body
     assert "Band::Alb::01-02-Unique Song" not in clash_body
 
-    golden_resp = client.get(f"/dedup/{run_id}?filter=golden")
+    golden_resp = client.get(f"/dedup/{run_id}/frame?filter=golden")
     golden_body = golden_resp.get_data(as_text=True)
     assert "/music/a.mp3" in golden_body
     assert "/music/unique.wav" in golden_body

@@ -180,19 +180,28 @@ def test_grouped_run_report_and_global_cache_across_runs(
     assert "Run Reports" in list_body
     assert "1 unknown" in list_body
 
-    # Run 1 report shows inline genre input for the unknown artist
-    detail_resp = client.get(f"/reports/{run1_id}")
+    # Run 1 outer page embeds the report in an iframe
+    outer_resp = client.get(f"/reports/{run1_id}")
+    assert outer_resp.status_code == 200
+    assert f"/reports/{run1_id}/frame" in outer_resp.get_data(as_text=True)
+
+    # Run 1 iframe renders compact report with inline genre input and Top 10 tables
+    detail_resp = client.get(f"/reports/{run1_id}/frame")
     assert detail_resp.status_code == 200
     detail_body = detail_resp.get_data(as_text=True)
+    assert "report-compact" in detail_body
+    assert "Top 10 Groups" in detail_body
+    assert "Top 10 Genres" in detail_body
+    assert "Top 10 Release Years" in detail_body
     assert "Mysterious Duo" in detail_body
     assert "Provide genre..." in detail_body
 
-    # Unknown-only filter hides known artists
-    unknown_resp = client.get(f"/reports/{run1_id}?filter=unknown")
+    # Unknown-only filter hides known artists in the artists table inside the iframe
+    unknown_resp = client.get(f"/reports/{run1_id}/frame?filter=unknown")
     assert unknown_resp.status_code == 200
     unknown_body = unknown_resp.get_data(as_text=True)
-    assert "Mysterious Duo" in unknown_body
-    assert "The Beatles" not in unknown_body
+    assert 'value="Mysterious Duo"' in unknown_body
+    assert 'value="The Beatles"' not in unknown_body
 
     # User provides a genre for Mysterious Duo from Run 1's report
     update_resp = client.post(
@@ -200,7 +209,7 @@ def test_grouped_run_report_and_global_cache_across_runs(
         data={
             "artist": "Mysterious Duo",
             "genre": "Synthwave",
-            "next": f"/reports/{run1_id}",
+            "next": f"/reports/{run1_id}/frame",
         },
         follow_redirects=True,
     )
@@ -208,7 +217,7 @@ def test_grouped_run_report_and_global_cache_across_runs(
     assert "Synthwave" in update_resp.get_data(as_text=True)
 
     # Because the genre cache is global, Run 2's report immediately shows Synthwave too
-    run2_resp = client.get(f"/reports/{run2_id}")
+    run2_resp = client.get(f"/reports/{run2_id}/frame")
     assert run2_resp.status_code == 200
     run2_body = run2_resp.get_data(as_text=True)
     assert "Synthwave" in run2_body
@@ -632,15 +641,91 @@ def test_saved_runs_tracks_hashes_and_reprocess_ui(
         assert len(run.tracks) == 2
         assert "ProcessRunTrack" in repr(run.tracks[0])
 
-    # Run report displays deduplication hash and duplicate badge
-    report_resp = client.get(f"/reports/{run_id}")
+    # Outer report page has Re-process Run button and iframe; iframe has dedup hash
+    report_outer = client.get(f"/reports/{run_id}")
+    outer_body = report_outer.get_data(as_text=True)
+    assert "Re-process Run" in outer_body
+    assert f"/reports/{run_id}/frame" in outer_body
+
+    report_resp = client.get(f"/reports/{run_id}/frame")
     report_body = report_resp.get_data(as_text=True)
     assert "The Beatles::Abbey Road::01-02-Something" in report_body
     assert "Duplicate" in report_body
-    assert "Re-process Run" in report_body
 
     # /process indicates the past run is saved and offers Re-process
     proc_resp = client.get("/process")
     proc_body = proc_resp.get_data(as_text=True)
     assert f"Saved (Run #{run_id})" in proc_body
     assert "Re-process" in proc_body
+
+
+def test_run_report_top_10_groups_genres_and_release_years(
+    app: Flask, client: FlaskClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Run report computes and caps Top 10 groups, genres, and release years."""
+    files_payload = []
+    tags_by_name: dict[str, object] = {}
+    for idx in range(12):
+        wav = tmp_path / f"t_{idx}.wav"
+        _create_wav(wav)
+        files_payload.append({"filename": wav.name, "filepath": str(wav)})
+        tags_by_name[wav.name] = SimpleNamespace(
+            artist=f"Group {idx:02d}",
+            album=f"Album {idx:02d}",
+            title=f"Track {idx:02d}",
+            genre=f"Genre {idx:02d}",
+            year=f"{1990 + idx}-05-01",
+            track=str(idx + 1),
+            disc="1",
+            bitrate=1411.0,
+            bitdepth=16,
+            samplerate=44100,
+        )
+
+    # Add two extra tracks for Group 00 / Genre 00 / Year 1990 so it ranks #1
+    for extra in range(2):
+        wav = tmp_path / f"extra_{extra}.wav"
+        _create_wav(wav)
+        files_payload.append({"filename": wav.name, "filepath": str(wav)})
+        tags_by_name[wav.name] = SimpleNamespace(
+            artist="Group 00",
+            album="Album 00",
+            title=f"Bonus {extra}",
+            genre="Genre 00",
+            year="1990",
+            track=str(extra + 20),
+            disc="1",
+            bitrate=1411.0,
+            bitdepth=16,
+            samplerate=44100,
+        )
+
+    monkeypatch.setattr(TinyTag, "get", lambda p: tags_by_name[Path(p).name])
+
+    json_file = tmp_path / "top10.json"
+    json_file.write_text(json.dumps({"files": files_payload}), encoding="utf-8")
+
+    with app.app_context():
+        summary = process_json_tracks(json_file)
+        assert summary.run_id is not None
+        run_id = summary.run_id
+        run = db.session.get(ProcessRun, run_id)
+        assert run is not None
+        report = build_run_report(run)
+
+        assert len(report["top_groups"]) == 10
+        assert report["top_groups"][0] == {
+            "name": "Group 00",
+            "count": 3,
+            "albums": 1,
+        }
+        assert len(report["top_genres"]) == 10
+        assert report["top_genres"][0] == {"name": "Genre 00", "count": 3}
+        assert len(report["top_release_years"]) == 10
+        assert report["top_release_years"][0] == {"year": 1990, "count": 3}
+
+    frame_resp = client.get(f"/reports/{run_id}/frame")
+    frame_body = frame_resp.get_data(as_text=True)
+    assert "Group 00" in frame_body
+    assert "Genre 00" in frame_body
+    assert "1990" in frame_body

@@ -1,0 +1,113 @@
+{% extends "report_embed_base.html" %}
+{% from "macros/ui.html" import empty_state %}
+
+{% block title %}Run #{{ report.run.id }} Copy Plan Report{% endblock %}
+
+{% block content %}
+  <div class="alert alert-info py-2 px-3 d-flex align-items-center gap-2 mb-3" role="alert">
+    <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+    <div>
+      <strong>Preview Report Only:</strong> No files have been copied to disk yet. All planned destination paths have been saved in the database.
+    </div>
+  </div>
+
+  <div class="row g-2 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-body-secondary">Golden Planned</div>
+          <div class="h5 mb-0 text-success">{{ report.total_planned }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-body-secondary">Artists</div>
+          <div class="h5 mb-0">{{ report.artist_count }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-body-secondary">Releases</div>
+          <div class="h5 mb-0">{{ report.release_count }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-body-secondary">Disc Folders</div>
+          <div class="h5 mb-0">{{ report.disc_count }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if report.tree %}
+    <div class="d-flex flex-column gap-2">
+      {% for artist_node in report.tree %}
+        <div class="card shadow-sm">
+          <div class="card-header bg-transparent fw-semibold d-flex align-items-center gap-2">
+            <i class="bi bi-person-fill text-primary" aria-hidden="true"></i>
+            <span>{{ artist_node.artist }}</span>
+          </div>
+          <div class="card-body">
+            {% for release in artist_node.releases %}
+              <div class="ms-2 mb-2{% if loop.last %} mb-0{% endif %}">
+                <div class="fw-medium d-flex align-items-center gap-2 mb-1">
+                  <i class="bi bi-disc text-info" aria-hidden="true"></i>
+                  <span>{{ release.album }}</span>
+                </div>
+                {% for disc in release.discs %}
+                  <div class="ms-3 mb-2">
+                    <div class="fw-semibold text-body-secondary d-flex align-items-center gap-1 mb-1">
+                      <i class="bi bi-folder2 text-warning" aria-hidden="true"></i>
+                      <span>{{ disc.disc_label }}</span>
+                      <span class="badge text-bg-secondary ms-1">{{ disc.tracks | length }}</span>
+                    </div>
+                    <div class="table-responsive">
+                      <table class="table table-sm table-hover align-middle mb-0">
+                        <thead>
+                          <tr>
+                            <th scope="col" style="width: 2.5rem;">#</th>
+                            <th scope="col">Track</th>
+                            <th scope="col">Original Path</th>
+                            <th scope="col">Planned Destination</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {% for item in disc.tracks %}
+                            <tr>
+                              <td class="font-monospace text-body-secondary">{{ "%02d"|format(item.track_number or 0) }}</td>
+                              <td class="fw-medium">{{ item.title }}</td>
+                              <td class="font-monospace text-break text-body-secondary">
+                                {{ item.source_path }}
+                              </td>
+                              <td class="font-monospace text-break">
+                                {{ item.destination_path or "—" }}
+                              </td>
+                            </tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                {% endfor %}
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    {{ empty_state(
+      "No golden tracks to plan",
+      "Run deduplication on this run first so golden tracks are marked.",
+      url_for("dedup.dedup_report", run_id=report.run.id),
+      "Go to Dedup Report"
+    ) }}
+  {% endif %}
+{% endblock %}

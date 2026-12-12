@@ -125,7 +125,15 @@ def copy_planner() -> str | tuple[str, int] | Response:
 
 @copy_bp.route("/<int:run_id>")
 def copy_report(run_id: int) -> str:
-    """Present the Artist -> Release -> Disc -> [tracks] copy plan report."""
+    """Present the outer Copy Plan Report page hosting the report in an iframe."""
     run = db.get_or_404(ProcessRun, run_id)
     report = build_copy_plan_report(run)
     return render_template("copy/report.html", report=report)
+
+
+@copy_bp.route("/<int:run_id>/frame")
+def copy_report_frame(run_id: int) -> str:
+    """Render the compact Artist -> Release -> Disc -> [tracks] report in an iframe."""
+    run = db.get_or_404(ProcessRun, run_id)
+    report = build_copy_plan_report(run)
+    return render_template("copy/report_frame.html", report=report)

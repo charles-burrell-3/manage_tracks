@@ -353,3 +353,15 @@
     </div>
   </div>
 {% endmacro %}
+
+
+{% macro report_iframe(src, title) %}
+  <div class="card shadow-sm overflow-hidden">
+    <iframe
+      src="{{ src }}"
+      title="{{ title }}"
+      class="report-iframe"
+      loading="eager"
+    ></iframe>
+  </div>
+{% endmacro %}
