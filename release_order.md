@@ -1,5 +1,3 @@
-Fat Bottomed Girls
-Groove is in the Heart
 Head Underwater
 I Got Heaven
 Joy of My Life

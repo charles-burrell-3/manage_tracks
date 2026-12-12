@@ -1,6 +1,6 @@
 [project]
 name = "manage-tracks"
-version = "0.5.0"
+version = "0.7.0"
 description = "A Flask web application for managing tracks."
 license = "MIT"
 authors = [
