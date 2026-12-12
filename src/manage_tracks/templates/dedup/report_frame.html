@@ -1,0 +1,128 @@
+{% extends "report_embed_base.html" %}
+{% from "macros/ui.html" import empty_state %}
+
+{% block title %}Run #{{ report.run.id }} Deduplication Report{% endblock %}
+
+{% block content %}
+  <div class="row g-2 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-body-secondary">Total Tracks</div>
+          <div class="h5 mb-0">{{ report.total_tracks }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-body-secondary">Golden Tracks</div>
+          <div class="h5 mb-0 text-success">{{ report.golden_count }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-body-secondary">Duplicates</div>
+          <div class="h5 mb-0 {{ 'text-warning' if report.duplicate_count else 'text-body-secondary' }}">
+            {{ report.duplicate_count }}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-body-secondary">Clashing Groups</div>
+          <div class="h5 mb-0 {{ 'text-info' if report.clash_group_count else 'text-body-secondary' }}">
+            {{ report.clash_group_count }}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mb-2">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Filter deduplication groups">
+      <a
+        href="{{ url_for('dedup.dedup_report_frame', run_id=report.run.id) }}"
+        class="btn {{ 'btn-primary' if filter_mode not in ('clashes', 'golden') else 'btn-outline-secondary' }}"
+      >
+        All Groups ({{ report.unique_hash_count }})
+      </a>
+      <a
+        href="{{ url_for('dedup.dedup_report_frame', run_id=report.run.id, filter='clashes') }}"
+        class="btn {{ 'btn-warning' if filter_mode == 'clashes' else 'btn-outline-secondary' }}"
+      >
+        Clashes Only ({{ report.clash_group_count }})
+      </a>
+      <a
+        href="{{ url_for('dedup.dedup_report_frame', run_id=report.run.id, filter='golden') }}"
+        class="btn {{ 'btn-success' if filter_mode == 'golden' else 'btn-outline-secondary' }}"
+      >
+        Golden Only ({{ report.golden_count }})
+      </a>
+    </div>
+  </div>
+
+  {% if groups %}
+    <div class="card shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Track Hash</th>
+              <th scope="col">Status</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Quality</th>
+              <th scope="col">File Location</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for group in groups %}
+              {% for track in group.tracks %}
+                <tr class="{{ 'table-success-subtle' if track.is_golden and group.is_clash else '' }}">
+                  <td class="font-monospace text-break">
+                    {{ group.track_hash }}
+                    {% if group.is_clash and loop.first %}
+                      <span class="badge text-bg-info ms-1">{{ group.tracks | length }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-nowrap">
+                    {% if track.is_golden %}
+                      <span class="badge text-bg-success">
+                        <i class="bi bi-star-fill me-1" aria-hidden="true"></i>Golden
+                      </span>
+                    {% else %}
+                      <span class="badge text-bg-secondary">Duplicate</span>
+                    {% endif %}
+                  </td>
+                  <td class="text-nowrap text-body-secondary">
+                    {{ group.reason_label if track.is_golden else "Duplicate" }}
+                  </td>
+                  <td class="text-nowrap font-monospace">
+                    <span class="badge text-bg-secondary text-uppercase">{{ track.extension or "?" }}</span>
+                    <span class="ms-1">{{ track.samplerate or 0 }}Hz</span>
+                    <span class="ms-1">{{ "%.0f"|format(track.bitrate or 0) }}k</span>
+                    <span class="ms-1">{{ track.bitdepth or 0 }}b</span>
+                  </td>
+                  <td class="font-monospace text-break text-body-secondary">
+                    {{ track.file_location }}
+                  </td>
+                </tr>
+              {% endfor %}
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    {{ empty_state(
+      "No track groups match this filter",
+      "No clashing duplicate hashes were found in this run." if filter_mode == "clashes" else "No tracks were recorded for this run.",
+      url_for("dedup.dedup_report_frame", run_id=report.run.id),
+      "Show All Groups"
+    ) }}
+  {% endif %}
+{% endblock %}

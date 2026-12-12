@@ -26,6 +26,7 @@ _EXTRA_TABLE_COLUMNS: dict[str, dict[str, str]] = {
         "bitrate": "FLOAT",
         "bitdepth": "INTEGER",
         "samplerate": "INTEGER",
+        "release_year": "INTEGER",
         "is_golden": "BOOLEAN NOT NULL DEFAULT 0",
     },
     "process_runs": {
@@ -36,6 +37,7 @@ _EXTRA_TABLE_COLUMNS: dict[str, dict[str, str]] = {
         "bitrate": "FLOAT",
         "bitdepth": "INTEGER",
         "samplerate": "INTEGER",
+        "release_year": "INTEGER",
         "destination_path": "VARCHAR(1024)",
         "is_golden": "BOOLEAN NOT NULL DEFAULT 0",
         "golden_reason": "VARCHAR(32)",

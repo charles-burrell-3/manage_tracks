@@ -18,6 +18,14 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.7.0] - 2026-12-11 — "Groove is in the Heart" (Pre-Release)
+
+### Added
+- Task 07: Compact I-Frame report architecture (`report_embed_base.html`, `report_iframe` macro, `.report-compact` styling, live light/dark iframe theme sync) for Run Reports, Deduplication Reports, and Copy Plan Reports.
+- Release year extraction (`release_year` on `Track` and `ProcessRunTrack`) and per-run **Top 10 Groups**, **Top 10 Genres**, and **Top 10 Release Years** summary tables in Run Reports.
+
+## [v0.6.0] - 2026-12-09 — "Fat Bottomed Girls" (Pre-Release)
+
 ### Added
 - Task 06: Golden-track copy planner (`copy_planner.py`) building `Artist / Release (Album) / Disc / [tracks]` destinations, persisting `destination_path` in SQLAlchemy (`tracks` & `process_run_tracks`) without copying files, and presenting the `/copy` planner and `/copy/<run_id>` hierarchical preview report UI.
 - MIT `LICENSE`, SPDX license metadata in `pyproject.toml`, and license badge in `README.md`.

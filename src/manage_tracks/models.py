@@ -46,6 +46,7 @@ class Track(db.Model):
     bitrate: Mapped[float | None] = mapped_column(Float, nullable=True)
     bitdepth: Mapped[int | None] = mapped_column(Integer, nullable=True)
     samplerate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    release_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     is_golden: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
@@ -183,6 +184,7 @@ class ProcessRunTrack(db.Model):
     bitrate: Mapped[float | None] = mapped_column(Float, nullable=True)
     bitdepth: Mapped[int | None] = mapped_column(Integer, nullable=True)
     samplerate: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    release_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
     file_location: Mapped[str] = mapped_column(String(1024), nullable=False)
     destination_path: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     track_hash: Mapped[str] = mapped_column(String(512), nullable=False, index=True)

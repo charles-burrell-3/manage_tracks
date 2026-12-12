@@ -491,11 +491,56 @@ def build_run_report(run: ProcessRun) -> dict[str, Any]:
             "disc": item.disc,
             "track_number": item.track_number,
             "extension": item.extension or "",
+            "release_year": item.release_year,
             "file_location": item.file_location,
             "track_hash": item.track_hash,
             "is_duplicate": item.track_hash in duplicate_hashes,
         }
         for item in run.tracks
+    ]
+
+    top_groups = [
+        {
+            "name": row["artist"],
+            "count": row["track_count"],
+            "albums": row["album_count"],
+        }
+        for row in sorted(
+            artist_rows,
+            key=lambda r: (-int(r["track_count"]), str(r["artist"]).lower()),
+        )[:10]
+    ]
+
+    track_genre_counts: Counter[str] = Counter()
+    if run.tracks:
+        for item in run.tracks:
+            cached = cache.get(item.artist)
+            g_val = cached.genre if cached is not None else UNKNOWN_GENRE
+            track_genre_counts[g_val] += 1
+    else:
+        for row in artist_rows:
+            track_genre_counts[str(row["genre"])] += int(row["track_count"])
+
+    top_genres = [
+        {"name": name, "count": count}
+        for name, count in sorted(
+            track_genre_counts.items(), key=lambda kv: (-kv[1], kv[0].lower())
+        )[:10]
+    ]
+
+    year_counts: Counter[int] = Counter()
+    unknown_year_count = 0
+    for item in run.tracks:
+        if item.release_year is not None:
+            year_counts[item.release_year] += 1
+        else:
+            unknown_year_count += 1
+
+    top_release_years = [
+        {"year": year, "count": count}
+        for year, count in sorted(year_counts.items(), key=lambda kv: (-kv[1], -kv[0]))[
+            :10
+        ]
     ]
 
     return {
@@ -509,4 +554,8 @@ def build_run_report(run: ProcessRun) -> dict[str, Any]:
         "unknown_genre_count": unknown_count,
         "lookup_eligible_count": lookup_eligible_count,
         "genre_breakdown": genre_breakdown,
+        "top_groups": top_groups,
+        "top_genres": top_genres,
+        "top_release_years": top_release_years,
+        "unknown_year_count": unknown_year_count,
     }

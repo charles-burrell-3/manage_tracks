@@ -142,14 +142,19 @@ def test_copy_planner_saves_destinations_without_copying_files(
         == 400
     )
 
-    # Plan copy via POST /copy/
+    # Plan copy via POST /copy/ -> outer page with iframe
     resp = client.post(
         "/copy/",
         data={"run_id": str(run_id), "dest_dir": str(dest_root)},
         follow_redirects=True,
     )
     assert resp.status_code == 200
-    body = resp.get_data(as_text=True)
+    assert f"/copy/{run_id}/frame" in resp.get_data(as_text=True)
+
+    frame_resp = client.get(f"/copy/{run_id}/frame")
+    assert frame_resp.status_code == 200
+    body = frame_resp.get_data(as_text=True)
+    assert "report-compact" in body
     assert "Preview Report Only" in body
     assert "The Beatles" in body
     assert "Abbey Road" in body

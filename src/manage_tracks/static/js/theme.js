@@ -19,6 +19,15 @@
 
   function applyTheme(theme) {
     root.setAttribute("data-bs-theme", theme);
+    document.querySelectorAll("iframe.report-iframe").forEach(function (frame) {
+      try {
+        if (frame.contentDocument && frame.contentDocument.documentElement) {
+          frame.contentDocument.documentElement.setAttribute("data-bs-theme", theme);
+        }
+      } catch (_err) {
+        // Ignore cross-origin iframes
+      }
+    });
     if (toggleIcon && toggleLabel) {
       if (theme === "dark") {
         toggleIcon.className = "bi bi-sun-fill";
