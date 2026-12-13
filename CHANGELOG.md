@@ -18,6 +18,9 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+### Added
+- Added a **Scanned** date/time column (`YYYY-MM-DD HH:MM`) to the Recent Scans and Previously Scanned Paths tables.
+
 ## [v0.7.0] - 2026-12-11 — "Groove is in the Heart" (Pre-Release)
 
 ### Added
