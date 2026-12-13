@@ -18,6 +18,8 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.8.0] - 2026-12-12 — "Head Underwater" (Pre-Release)
+
 ### Added
 - Added a **Scanned** date/time column (`YYYY-MM-DD HH:MM`) to the Recent Scans and Previously Scanned Paths tables.
 
