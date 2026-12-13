@@ -125,6 +125,9 @@ def test_scan_post_success_shows_popup_and_writes_json(
         assert runs[0].files_count == 2
         assert runs[0].output_path == str(out_file.resolve())
         assert "ScanRun" in repr(runs[0])
+        expected_ts = runs[0].created_at.strftime("%Y-%m-%d %H:%M")
+
+    assert expected_ts in body
 
 
 def test_scan_post_validation_errors(client: FlaskClient, tmp_path: Path) -> None:

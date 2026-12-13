@@ -31,6 +31,7 @@
                 <tr>
                   <th scope="col">Source Directory</th>
                   <th scope="col" class="d-none d-md-table-cell">JSON File</th>
+                  <th scope="col" class="d-none d-lg-table-cell text-nowrap">Scanned</th>
                   <th scope="col" class="text-end">Files</th>
                   <th scope="col">Status</th>
                   <th scope="col" class="text-end">Action</th>
@@ -43,6 +44,9 @@
                     <td class="text-break font-monospace">{{ run.source_path }}</td>
                     <td class="d-none d-md-table-cell text-break font-monospace text-body-secondary">
                       {{ run.output_path }}
+                    </td>
+                    <td class="d-none d-lg-table-cell text-nowrap font-monospace text-body-secondary">
+                      {{ run.created_at.strftime("%Y-%m-%d %H:%M") if run.created_at else "—" }}
                     </td>
                     <td class="text-end fw-semibold">{{ run.files_count }}</td>
                     <td class="text-nowrap">
