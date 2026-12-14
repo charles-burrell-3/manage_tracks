@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import defaultdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +62,7 @@ def plan_golden_copy(run: ProcessRun, base_dir: str | Path) -> dict[str, Any]:
 
     resolved_base = target.resolve()
     run.copy_destination_root = str(resolved_base)
+    run.directories_created_at = None
 
     for run_track in golden_tracks:
         dest_path, _artist, _album, _disc = build_golden_destination(
@@ -81,6 +83,59 @@ def plan_golden_copy(run: ProcessRun, base_dir: str | Path) -> dict[str, Any]:
         raise ValueError(f"Database error while saving copy plan: {exc}") from exc
 
     return build_copy_plan_report(run)
+
+
+def execute_directory_plan(run: ProcessRun) -> dict[str, Any]:
+    """Create planned Artist/Release/Disc folders on disk without copying files."""
+    if not run.copy_destination_root:
+        raise ValueError(
+            "No copy plan has been saved for this run yet. Build a copy plan first."
+        )
+
+    base = Path(run.copy_destination_root).expanduser()
+    if not base.exists() or not base.is_dir():
+        raise ValueError(f"Destination base folder does not exist: {base}")
+
+    planned_tracks = [t for t in run.tracks if t.is_golden and t.destination_path]
+    if not planned_tracks:
+        raise ValueError(
+            "This run has no planned golden track destinations to execute."
+        )
+
+    target_dirs = sorted(
+        {Path(t.destination_path).parent for t in planned_tracks if t.destination_path},
+        key=lambda p: str(p).lower(),
+    )
+
+    created_count = 0
+    existing_count = 0
+    for directory in target_dirs:
+        if directory.exists():
+            existing_count += 1
+            continue
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise ValueError(
+                f"Unable to create directory '{directory}': {exc}"
+            ) from exc
+        created_count += 1
+
+    run.directories_created_at = datetime.now(UTC)
+    try:
+        db.session.commit()
+    except SQLAlchemyError as exc:
+        db.session.rollback()
+        raise ValueError(
+            f"Database error while recording directory plan execution: {exc}"
+        ) from exc
+
+    return {
+        "total_directories": len(target_dirs),
+        "created_count": created_count,
+        "existing_count": existing_count,
+        "directories": [str(d) for d in target_dirs],
+    }
 
 
 def build_copy_plan_report(run: ProcessRun) -> dict[str, Any]:
@@ -153,6 +208,8 @@ def build_copy_plan_report(run: ProcessRun) -> dict[str, Any]:
     return {
         "run": run,
         "destination_root": run.copy_destination_root or "",
+        "directories_executed": run.directories_created_at is not None,
+        "directories_created_at": run.directories_created_at,
         "tree": tree,
         "total_golden": len(golden_tracks),
         "total_planned": planned_count,

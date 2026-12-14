@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from manage_tracks.copy_planner import (
     build_golden_destination,
+    execute_directory_plan,
     plan_golden_copy,
     sanitize_path_segment,
 )
@@ -210,3 +211,76 @@ def test_copy_planner_rejects_run_without_golden_tracks(
     )
     assert resp.status_code == 400
     assert "no golden tracks yet" in resp.get_data(as_text=True)
+
+
+def test_execute_directory_plan_creates_folders_without_copying_files(
+    app: Flask, client: FlaskClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Executing the plan creates Artist/Release/Disc folders and copies zero files."""
+    src_file = tmp_path / "src_track.mp3"
+    src_file.write_bytes(b"fake-audio")
+
+    dest_root = tmp_path / "target_library"
+    dest_root.mkdir()
+
+    with app.app_context():
+        run = ProcessRun(json_path="/tmp/exec.json", total_files=1, created_count=1)
+        run.tracks.append(
+            ProcessRunTrack(
+                artist="Rush",
+                album="Moving Pictures",
+                title="YYZ",
+                disc=1,
+                track_number=3,
+                extension="mp3",
+                file_location=str(src_file),
+                track_hash="Rush::Moving Pictures::01-03-YYZ",
+                is_golden=True,
+            )
+        )
+        db.session.add(run)
+        db.session.commit()
+        run_id = run.id
+
+        # Executing before planning fails cleanly
+        with pytest.raises(ValueError, match="No copy plan has been saved"):
+            execute_directory_plan(run)
+
+        plan_golden_copy(run, dest_root)
+
+    # Outer report shows Execute Directory Plan button
+    report_before = client.get(f"/copy/{run_id}")
+    assert "Execute Directory Plan (No Copy)" in report_before.get_data(as_text=True)
+
+    # Execute directory plan via web route
+    exec_resp = client.post(f"/copy/{run_id}/execute-plan", follow_redirects=True)
+    assert exec_resp.status_code == 200
+    assert "created 1 folders (0 already existed)" in exec_resp.get_data(as_text=True)
+    assert "No audio files were copied" in exec_resp.get_data(as_text=True)
+
+    # Verify folder hierarchy exists on disk AND zero audio files were copied
+    expected_dir = dest_root.resolve() / "Rush" / "Moving Pictures" / "Disc 01"
+    assert expected_dir.is_dir()
+    assert list(expected_dir.iterdir()) == []
+
+    # Iframe banner reflects executed state & /copy/ shows Folders Created badge
+    frame_after = client.get(f"/copy/{run_id}/frame")
+    assert "Directory Plan Executed" in frame_after.get_data(as_text=True)
+    index_after = client.get("/copy/")
+    assert "Folders Created" in index_after.get_data(as_text=True)
+
+    # Re-running is idempotent (0 newly created, 1 already existed)
+    re_resp = client.post(f"/copy/{run_id}/execute-plan", follow_redirects=True)
+    assert "created 0 folders (1 already existed)" in re_resp.get_data(as_text=True)
+
+    # DB rollback on commit error
+    with app.app_context():
+        run_obj = db.session.get(ProcessRun, run_id)
+        assert run_obj is not None
+
+        def _boom() -> None:
+            raise SQLAlchemyError("commit failed")
+
+        monkeypatch.setattr(db.session, "commit", _boom)
+        with pytest.raises(ValueError, match="Database error while recording"):
+            execute_directory_plan(run_obj)

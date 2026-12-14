@@ -148,3 +148,18 @@ Clean up the report UI by embedding every report inside its own scrollable compa
     - **Top 10 Groups** (artists ranked by track count)
     - **Top 10 Genres** (ranked by track count using the global genre cache)
     - **Top 10 Release Years** (ranked by track count)
+
+
+# Task 09
+
+## Overview
+After presenting the Copy Plan Report, allow the user to execute the planned directory structure on disk without copying any audio files.
+
+## Requirements
+- **Execute Directory Plan Option**:
+  - Add an **Execute Directory Plan (No Copy)** action (`POST /copy/<run_id>/execute-plan`) on the Copy Plan Report (`/copy/<run_id>`).
+  - Create all planned `<base>/<Artist>/<Release (Album)>/<Disc NN>` directories on disk.
+  - Do **not** copy any audio files during this step.
+- **Persistence & Status Feedback**:
+  - Record `ProcessRun.directories_created_at` in SQLAlchemy when executed.
+  - Display execution feedback (created vs already-existing folder counts), show a **Directory Plan Executed** banner in the report iframe, and mark runs with a **Folders Created** badge on `/copy/`.

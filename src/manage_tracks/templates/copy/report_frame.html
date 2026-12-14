@@ -4,12 +4,21 @@
 {% block title %}Run #{{ report.run.id }} Copy Plan Report{% endblock %}
 
 {% block content %}
-  <div class="alert alert-info py-2 px-3 d-flex align-items-center gap-2 mb-3" role="alert">
-    <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
-    <div>
-      <strong>Preview Report Only:</strong> No files have been copied to disk yet. All planned destination paths have been saved in the database.
+  {% if report.directories_executed %}
+    <div class="alert alert-success py-2 px-3 d-flex align-items-center gap-2 mb-3" role="alert">
+      <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+      <div>
+        <strong>Directory Plan Executed:</strong> All planned Artist / Release / Disc folders have been created on disk. No audio files have been copied yet.
+      </div>
     </div>
-  </div>
+  {% else %}
+    <div class="alert alert-info py-2 px-3 d-flex align-items-center gap-2 mb-3" role="alert">
+      <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+      <div>
+        <strong>Preview Report Only:</strong> No files have been copied to disk yet. All planned destination paths have been saved in the database.
+      </div>
+    </div>
+  {% endif %}
 
   <div class="row g-2 mb-3">
     <div class="col-6 col-md-3">

@@ -88,6 +88,9 @@
                     <td class="text-end">
                       {% if item.planned_count %}
                         <span class="badge text-bg-success">{{ item.planned_count }} saved</span>
+                        {% if item.run.directories_created_at %}
+                          <span class="badge text-bg-info ms-1">Folders Created</span>
+                        {% endif %}
                       {% else %}
                         <span class="badge text-bg-secondary">0</span>
                       {% endif %}
