@@ -32,6 +32,7 @@ _EXTRA_TABLE_COLUMNS: dict[str, dict[str, str]] = {
     "process_runs": {
         "deduplicated_at": "DATETIME",
         "copy_destination_root": "VARCHAR(1024)",
+        "directories_created_at": "DATETIME",
     },
     "process_run_tracks": {
         "bitrate": "FLOAT",

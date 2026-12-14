@@ -6,7 +6,11 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from sqlalchemy import select
 from werkzeug.wrappers.response import Response
 
-from manage_tracks.copy_planner import build_copy_plan_report, plan_golden_copy
+from manage_tracks.copy_planner import (
+    build_copy_plan_report,
+    execute_directory_plan,
+    plan_golden_copy,
+)
 from manage_tracks.models import ProcessRun, db
 
 copy_bp = Blueprint("copy", __name__, url_prefix="/copy")
@@ -137,3 +141,20 @@ def copy_report_frame(run_id: int) -> str:
     run = db.get_or_404(ProcessRun, run_id)
     report = build_copy_plan_report(run)
     return render_template("copy/report_frame.html", report=report)
+
+
+@copy_bp.route("/<int:run_id>/execute-plan", methods=["POST"])
+def execute_copy_directory_plan(run_id: int) -> Response:
+    """Execute the planned directory structure on disk without copying any files."""
+    run = db.get_or_404(ProcessRun, run_id)
+    try:
+        stats = execute_directory_plan(run)
+    except ValueError as exc:
+        flash(str(exc), "danger")
+    else:
+        flash(
+            f"Directory plan executed: created {stats['created_count']} folders "
+            f"({stats['existing_count']} already existed). No audio files were copied.",
+            "success",
+        )
+    return redirect(url_for("copy.copy_report", run_id=run.id))
