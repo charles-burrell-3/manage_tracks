@@ -18,6 +18,8 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.9.0] - 2026-12-14 — "I Got Heaven" (Pre-Release)
+
 ### Added
 - Task 09: Option to execute the planned `Artist / Release (Album) / Disc` directory structure on disk (`POST /copy/<run_id>/execute-plan`, `execute_directory_plan()`) without copying any audio files, with `directories_created_at` persistence and **Folders Created** status badges.
 

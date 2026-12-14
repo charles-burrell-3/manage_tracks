@@ -1,4 +1,3 @@
-I Got Heaven
 Joy of My Life
 Kiwi
 Last
