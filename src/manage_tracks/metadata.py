@@ -1,12 +1,10 @@
-"""Audio file metadata extraction, Track dataclass, and JSON batch loader."""
+"""Audio file metadata extraction and Track dataclass."""
 
 from __future__ import annotations
 
 import hashlib
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from tinytag import TinyTag, TinyTagException
 
@@ -167,31 +165,3 @@ def extract_track_metadata(filepath: str | Path) -> Track:
         genre=genre,
         release_year=release_year,
     )
-
-
-def load_json_file_paths(json_path: str | Path) -> list[Path]:
-    """Load and validate audio file paths from a Task 01 JSON file."""
-    raw_json_path: str = str(json_path).strip()
-    if not raw_json_path:
-        raise ValueError("JSON file path is required.")
-
-    source_file: Path = Path(raw_json_path).expanduser()
-    if not source_file.exists() or not source_file.is_file():
-        raise ValueError(f"JSON file does not exist: {source_file}")
-
-    parsed_payload: Any
-    try:
-        parsed_payload = json.loads(source_file.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as error:
-        raise ValueError(f"Unable to parse JSON file {source_file}: {error}") from error
-
-    if not isinstance(parsed_payload, dict) or not isinstance(
-        parsed_payload.get("files"), list
-    ):
-        raise ValueError("Invalid JSON format: expected an object with a 'files' list.")
-
-    audio_paths: list[Path] = []
-    for file_entry in parsed_payload["files"]:
-        if isinstance(file_entry, dict) and file_entry.get("filepath"):
-            audio_paths.append(Path(str(file_entry["filepath"])))
-    return audio_paths

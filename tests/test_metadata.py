@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import wave
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +14,6 @@ from manage_tracks.metadata import (
     build_track_hash,
     clean_title,
     extract_track_metadata,
-    load_json_file_paths,
 )
 
 
@@ -131,39 +129,3 @@ def test_extract_track_metadata_normalized_and_errors(
     monkeypatch.setattr(TinyTag, "get", _bad_tag)
     with pytest.raises(ValueError, match="Unable to read metadata"):
         extract_track_metadata(audio)
-
-
-def test_load_json_file_paths_valid_and_errors(tmp_path: Path) -> None:
-    """load_json_file_paths loads valid JSON lists and rejects malformed files."""
-    json_file = tmp_path / "tree.json"
-    json_file.write_text(
-        json.dumps(
-            {
-                "files": [
-                    {"filename": "a.mp3", "filepath": "/music/a.mp3"},
-                    {"filename": "b.ogg", "filepath": "/music/b.ogg"},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-    assert load_json_file_paths(json_file) == [
-        Path("/music/a.mp3"),
-        Path("/music/b.ogg"),
-    ]
-
-    with pytest.raises(ValueError, match="JSON file path is required"):
-        load_json_file_paths("   ")
-
-    with pytest.raises(ValueError, match="does not exist"):
-        load_json_file_paths(tmp_path / "missing.json")
-
-    bad_json = tmp_path / "bad.json"
-    bad_json.write_text("{not valid json", encoding="utf-8")
-    with pytest.raises(ValueError, match="Unable to parse JSON"):
-        load_json_file_paths(bad_json)
-
-    wrong_shape = tmp_path / "wrong.json"
-    wrong_shape.write_text(json.dumps({"other": []}), encoding="utf-8")
-    with pytest.raises(ValueError, match="Invalid JSON format"):
-        load_json_file_paths(wrong_shape)

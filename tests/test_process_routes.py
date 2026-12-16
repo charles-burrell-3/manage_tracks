@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import time
 import wave
 from pathlib import Path
@@ -15,13 +14,21 @@ from sqlalchemy.exc import SQLAlchemyError
 from tinytag import TinyTag
 
 from manage_tracks import create_app
-from manage_tracks.models import ScanRun, Track, db
+from manage_tracks.models import (
+    ProcessRun,
+    ProcessRunArtist,
+    ProcessRunTrack,
+    ScanRun,
+    ScanRunFile,
+    Track,
+    db,
+)
 from manage_tracks.processor import (
     DEFAULT_MAX_THREADS,
     MAX_THREADS_ENV_VAR,
     ProcessJobManager,
     get_max_threads,
-    process_json_tracks,
+    process_scan_run,
 )
 
 
@@ -35,11 +42,11 @@ def _create_wav(path: Path) -> None:
 
 
 def test_process_page_get(app: Flask, client: FlaskClient, tmp_path: Path) -> None:
-    """GET /process displays previously scanned paths and custom JSON form."""
+    """GET /process displays saved database scan runs."""
     with app.app_context():
         run = ScanRun(
+            name="Studio Archive",
             source_path=str(tmp_path),
-            output_path=str(tmp_path / "tree.json"),
             files_count=3,
         )
         db.session.add(run)
@@ -49,8 +56,8 @@ def test_process_page_get(app: Flask, client: FlaskClient, tmp_path: Path) -> No
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert "Process Tracks" in body
-    assert "Previously Scanned Paths" in body
-    assert "tree.json" in body
+    assert "Saved Scan Runs" in body
+    assert "Studio Archive" in body
 
 
 def test_process_from_existing_scan_and_rerun_updates(
@@ -60,24 +67,17 @@ def test_process_from_existing_scan_and_rerun_updates(
     wav_file = tmp_path / "song.wav"
     _create_wav(wav_file)
 
-    json_file = tmp_path / "scanned.json"
-    json_file.write_text(
-        json.dumps(
-            {
-                "files": [
-                    {"filename": "song.wav", "filepath": str(wav_file)},
-                    {"filename": "gone.mp3", "filepath": str(tmp_path / "gone.mp3")},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
     with app.app_context():
         run = ScanRun(
+            name="Abbey Scan",
             source_path=str(tmp_path),
-            output_path=str(json_file),
             files_count=2,
+        )
+        run.files.extend(
+            [
+                ScanRunFile(filename="song.wav", filepath=str(wav_file)),
+                ScanRunFile(filename="gone.mp3", filepath=str(tmp_path / "gone.mp3")),
+            ]
         )
         db.session.add(run)
         db.session.commit()
@@ -113,6 +113,16 @@ def test_process_from_existing_scan_and_rerun_updates(
         assert tracks[0].samplerate == 44100
         track_id = tracks[0].id
 
+        process_runs = db.session.query(ProcessRun).all()
+        assert len(process_runs) == 1
+        assert process_runs[0].scan_run_id == scan_id
+        assert process_runs[0].run_name == "Abbey Scan"
+        assert db.session.query(ProcessRunTrack).count() == 1
+        assert db.session.query(ProcessRunArtist).count() == 1
+
+    # Only the external genre cache JSON exists; no track JSON files are written
+    assert [p.name for p in tmp_path.glob("*.json")] == ["genre_cache.json"]
+
     # Verify detail page renders the new metadata fields
     detail_resp = client.get(f"/tracks/{track_id}")
     assert detail_resp.status_code == 200
@@ -121,36 +131,36 @@ def test_process_from_existing_scan_and_rerun_updates(
     assert "16-bit" in detail_body
 
     # Re-running updates the existing record instead of duplicating it
-    resp_again = client.post("/process", data={"json_path": str(json_file)})
+    resp_again = client.post("/process", data={"scan_id": str(scan_id)})
     assert resp_again.status_code == 200
     with app.app_context():
         assert db.session.query(Track).count() == 1
+        assert db.session.query(ProcessRun).count() == 2
 
 
 def test_process_route_validation_and_db_error(
     app: Flask, client: FlaskClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """/process validates scan_id, json_path, and rolls back on DB commit failure."""
+    """/process validates scan_id and rolls back on DB commit failure."""
     assert client.post("/process", data={}).status_code == 400
     assert client.post("/process", data={"scan_id": "abc"}).status_code == 400
     assert client.post("/process", data={"scan_id": "9999"}).status_code == 404
-    assert (
-        client.post(
-            "/process", data={"json_path": str(tmp_path / "missing.json")}
-        ).status_code
-        == 400
-    )
-
-    json_file = tmp_path / "empty.json"
-    json_file.write_text(json.dumps({"files": []}), encoding="utf-8")
-
-    def _boom() -> None:
-        raise SQLAlchemyError("db fail")
 
     with app.app_context():
+        empty_scan = ScanRun(
+            name="Empty Scan",
+            source_path=str(tmp_path),
+            files_count=0,
+        )
+        db.session.add(empty_scan)
+        db.session.commit()
+
+        def _boom() -> None:
+            raise SQLAlchemyError("db fail")
+
         monkeypatch.setattr(db.session, "commit", _boom)
         with pytest.raises(ValueError, match="Database error"):
-            process_json_tracks(json_file)
+            process_scan_run(empty_scan)
 
 
 def test_process_api_start_and_status(
@@ -160,16 +170,13 @@ def test_process_api_start_and_status(
     wav_file = tmp_path / "live.wav"
     _create_wav(wav_file)
 
-    json_file = tmp_path / "live.json"
-    json_file.write_text(
-        json.dumps({"files": [{"filename": "live.wav", "filepath": str(wav_file)}]}),
-        encoding="utf-8",
-    )
-
     with app.app_context():
         run = ScanRun(
-            source_path=str(tmp_path), output_path=str(json_file), files_count=1
+            name="Live Scan",
+            source_path=str(tmp_path),
+            files_count=1,
         )
+        run.files.append(ScanRunFile(filename="live.wav", filepath=str(wav_file)))
         db.session.add(run)
         db.session.commit()
         scan_id = run.id
@@ -191,6 +198,7 @@ def test_process_api_start_and_status(
     started = start_resp.get_json()
     assert started is not None
     assert started["status"] == "completed"
+    assert started["run_name"] == "Live Scan"
     assert started["percent"] == 100
     assert started["created_count"] == 1
     assert isinstance(started["elapsed_seconds"], float)
@@ -202,12 +210,8 @@ def test_process_api_start_and_status(
 
     assert client.get("/api/process/status/does-not-exist").status_code == 404
     assert client.post("/api/process/start", json={}).status_code == 400
-    assert (
-        client.post(
-            "/api/process/start", json={"json_path": str(tmp_path / "missing.json")}
-        ).status_code
-        == 400
-    )
+    assert client.post("/api/process/start", json={"scan_id": "abc"}).status_code == 400
+    assert client.post("/api/process/start", json={"scan_id": 9999}).status_code == 404
 
 
 def test_process_job_manager_async_thread(tmp_path: Path) -> None:
@@ -222,15 +226,21 @@ def test_process_job_manager_async_thread(tmp_path: Path) -> None:
 
     wav_file = tmp_path / "tone.wav"
     _create_wav(wav_file)
-    json_file = tmp_path / "async.json"
-    json_file.write_text(
-        json.dumps({"files": [{"filename": "tone.wav", "filepath": str(wav_file)}]}),
-        encoding="utf-8",
-    )
 
-    manager = ProcessJobManager()
-    snapshot = manager.start_job(async_app, json_file, run_async=True)
-    job_id = snapshot["job_id"]
+    with async_app.app_context():
+        scan_run = ScanRun(
+            name="Async Scan",
+            source_path=str(tmp_path),
+            files_count=1,
+        )
+        scan_run.files.append(ScanRunFile(filename="tone.wav", filepath=str(wav_file)))
+        db.session.add(scan_run)
+        db.session.commit()
+        scan_id = scan_run.id
+
+        manager = ProcessJobManager()
+        snapshot = manager.start_scan_job(async_app, scan_id, run_async=True)
+        job_id = snapshot["job_id"]
 
     deadline = time.monotonic() + 5.0
     final_state = snapshot
@@ -246,10 +256,11 @@ def test_process_job_manager_async_thread(tmp_path: Path) -> None:
     assert final_state["percent"] == 100
     assert final_state["created_count"] == 1
     assert final_state["elapsed_seconds"] >= 0.0
-    assert manager.active_json_paths() == set()
+    assert manager.active_scan_ids() == set()
 
     with async_app.app_context():
         assert db.session.query(Track).count() == 1
+        assert db.session.query(ProcessRun).count() == 1
         db.session.remove()
         db.engine.dispose()
 
@@ -258,7 +269,7 @@ def test_reset_db_cli_command(app: Flask) -> None:
     """flask reset-db drops and recreates all tables cleanly."""
     with app.app_context():
         db.session.add(Track(title="Temp", artist="Artist"))
-        db.session.add(ScanRun(source_path="/a", output_path="/b.json", files_count=1))
+        db.session.add(ScanRun(name="Temp Run", source_path="/a", files_count=1))
         db.session.commit()
         assert db.session.query(Track).count() == 1
         assert db.session.query(ScanRun).count() == 1
@@ -288,25 +299,33 @@ def test_get_max_threads_env_var(monkeypatch: pytest.MonkeyPatch) -> None:
     assert get_max_threads() == 10
 
 
-def test_process_json_tracks_multithreaded_batch(
+def test_process_scan_run_multithreaded_batch(
     app: Flask, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Multiple audio files are processed concurrently and saved cleanly."""
-    files_payload = []
+    """Multiple audio files in a DB ScanRun are processed concurrently and saved."""
+    wav_paths: list[Path] = []
     for i in range(6):
         wav = tmp_path / f"track_{i}.wav"
         _create_wav(wav)
-        files_payload.append({"filename": wav.name, "filepath": str(wav)})
-
-    json_file = tmp_path / "batch.json"
-    json_file.write_text(json.dumps({"files": files_payload}), encoding="utf-8")
+        wav_paths.append(wav)
 
     monkeypatch.setenv(MAX_THREADS_ENV_VAR, "4")
     progress_steps: list[int] = []
 
     with app.app_context():
-        summary = process_json_tracks(
-            json_file,
+        scan_run = ScanRun(
+            name="Batch Scan",
+            source_path=str(tmp_path),
+            files_count=len(wav_paths),
+        )
+        scan_run.files.extend(
+            ScanRunFile(filename=wav.name, filepath=str(wav)) for wav in wav_paths
+        )
+        db.session.add(scan_run)
+        db.session.commit()
+
+        summary = process_scan_run(
+            scan_run,
             on_progress=lambda done, _total, _f, _s: progress_steps.append(done),
         )
         assert summary.created_count == 6
@@ -314,3 +333,4 @@ def test_process_json_tracks_multithreaded_batch(
         assert progress_steps[0] == 0
         assert progress_steps[-1] == 6
         assert db.session.query(Track).count() == 6
+        assert db.session.query(ProcessRunTrack).count() == 6

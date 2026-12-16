@@ -1,27 +1,24 @@
-"""Web routes for Task 01: recursive audio file scanning and JSON export."""
+"""Web routes for Task 01 & 11: recursive audio scanning stored directly in the DB."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.wrappers.response import Response
 
-from manage_tracks.models import ScanRun, db
-from manage_tracks.processor import job_manager, latest_runs_by_json_path
+from manage_tracks.models import ScanRun, ScanRunFile, db
+from manage_tracks.processor import job_manager, latest_runs_by_scan_id
 from manage_tracks.scanner import (
-    build_output_path,
     create_directory,
     list_directories,
-    scan_and_export,
+    scan_audio_files,
 )
 from manage_tracks.types import AudioFileRecord, DirectoryListing
 
 scan_blueprint: Blueprint = Blueprint("scan", __name__)
-
-DEFAULT_OUTPUT_FILENAME: str = "tracks_tree.json"
 
 
 def _recent_scans(limit: int = 10) -> list[ScanRun]:
@@ -34,22 +31,41 @@ def _recent_scans(limit: int = 10) -> list[ScanRun]:
     return list(db.session.scalars(select_statement).all())
 
 
+def _run_name_exists(run_name: str) -> bool:
+    """Return True if a scan run with the given name exists (case-insensitive)."""
+    cleaned_name: str = run_name.strip().lower()
+    if not cleaned_name:
+        return False
+    existing: ScanRun | None = db.session.scalars(
+        select(ScanRun).where(func.lower(ScanRun.name) == cleaned_name)
+    ).first()
+    return existing is not None
+
+
 def _render_scan_page(
     *,
     form_data: dict[str, str],
     errors: dict[str, str],
     scan_result: dict[str, str | int] | None,
 ) -> str:
-    """Render the Task 01 scan page with recent scans and active job state."""
+    """Render the scan page with recent DB runs and active job state."""
     return render_template(
         "scan/index.html",
         form_data=form_data,
         errors=errors,
         scan_result=scan_result,
         recent_scans=_recent_scans(),
-        saved_runs_by_path=latest_runs_by_json_path(),
-        active_json_paths=job_manager.active_json_paths(),
+        saved_runs_by_scan_id=latest_runs_by_scan_id(),
+        active_scan_ids=job_manager.active_scan_ids(),
     )
+
+
+@scan_blueprint.route("/api/scans/check-name", methods=["GET"])
+def check_run_name() -> Response:
+    """Check whether a desired scan run name is already taken."""
+    candidate_name: str = request.args.get("name", "").strip()
+    exists: bool = _run_name_exists(candidate_name)
+    return jsonify({"name": candidate_name, "exists": exists})
 
 
 @scan_blueprint.route("/api/browse", methods=["GET"])
@@ -90,23 +106,27 @@ def create_browse_directory() -> tuple[Response, int]:
 
 @scan_blueprint.route("/", methods=["GET", "POST"])
 def scan_files() -> str | tuple[str, int]:
-    """Prompt for source directory, destination directory, and JSON filename."""
-    form_data: dict[str, str] = {"output_filename": DEFAULT_OUTPUT_FILENAME}
+    """Prompt for a unique run name and source directory, then save run in the DB."""
+    form_data: dict[str, str] = {}
     errors: dict[str, str] = {}
     scan_result: dict[str, str | int] | None = None
 
     if request.method == "POST":
         form_data = request.form.to_dict()
+        run_name: str = form_data.get("run_name", "").strip()
         source_path: str = form_data.get("source_path", "").strip()
-        destination_directory: str = form_data.get("dest_dir", "").strip()
-        output_filename: str = form_data.get("output_filename", "").strip()
+
+        if not run_name:
+            errors["run_name"] = "Please enter a unique name for this run."
+        elif _run_name_exists(run_name):
+            errors["run_name"] = (
+                f'A run named "{run_name}" already exists. '
+                "Please choose a unique run name."
+            )
+            flash(errors["run_name"], "warning")
 
         if not source_path:
             errors["source_path"] = "Please choose a source directory."
-        if not destination_directory:
-            errors["dest_dir"] = "Please choose a destination directory."
-        if not output_filename:
-            errors["output_filename"] = "Please enter a JSON filename."
 
         if errors:
             return (
@@ -114,32 +134,11 @@ def scan_files() -> str | tuple[str, int]:
                 400,
             )
 
-        output_path: Path
-        try:
-            output_path = build_output_path(destination_directory, output_filename)
-        except ValueError as error:
-            error_message: str = str(error)
-            if "Filename" in error_message or "filename" in error_message:
-                errors["output_filename"] = error_message
-            else:
-                errors["dest_dir"] = error_message
-            return (
-                _render_scan_page(form_data=form_data, errors=errors, scan_result=None),
-                400,
-            )
-
         discovered_files: list[AudioFileRecord]
-        saved_json_path: Path
         try:
-            discovered_files, saved_json_path = scan_and_export(
-                source_path, output_path
-            )
+            discovered_files = scan_audio_files(source_path)
         except ValueError as error:
-            scan_error_message: str = str(error)
-            if "write output" in scan_error_message or "Output" in scan_error_message:
-                errors["dest_dir"] = scan_error_message
-            else:
-                errors["source_path"] = scan_error_message
+            errors["source_path"] = str(error)
             return (
                 _render_scan_page(form_data=form_data, errors=errors, scan_result=None),
                 400,
@@ -147,25 +146,36 @@ def scan_files() -> str | tuple[str, int]:
 
         resolved_source_path: str = str(Path(source_path).expanduser().resolve())
         scan_record: ScanRun = ScanRun(
+            name=run_name,
             source_path=resolved_source_path,
-            output_path=str(saved_json_path),
+            output_path="",
             files_count=len(discovered_files),
         )
+        for audio_file in discovered_files:
+            scan_record.files.append(
+                ScanRunFile(
+                    filename=audio_file["filename"],
+                    filepath=audio_file["filepath"],
+                )
+            )
+
         try:
             db.session.add(scan_record)
             db.session.commit()
         except SQLAlchemyError:
             db.session.rollback()
-            flash(
-                "Files were exported, but scan history could not be saved.",
-                "warning",
+            flash("Unable to save scan run due to a database error.", "danger")
+            return (
+                _render_scan_page(form_data=form_data, errors=errors, scan_result=None),
+                500,
             )
 
         scan_result = {
+            "run_name": scan_record.name,
             "files_count": len(discovered_files),
             "source_path": resolved_source_path,
-            "output_path": str(saved_json_path),
         }
+        form_data = {}
 
     return _render_scan_page(
         form_data=form_data, errors=errors, scan_result=scan_result
@@ -174,15 +184,15 @@ def scan_files() -> str | tuple[str, int]:
 
 @scan_blueprint.route("/scans/<int:scan_id>/delete", methods=["POST"])
 def delete_scan(scan_id: int) -> Response:
-    """Delete a recorded scan run from history."""
+    """Delete a recorded scan run and its files from the database."""
     scan_record: ScanRun = db.get_or_404(ScanRun, scan_id)
     try:
         db.session.delete(scan_record)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
-        flash("Unable to delete scan history entry.", "danger")
+        flash("Unable to delete scan run.", "danger")
         return redirect(url_for("scan.scan_files"))
 
-    flash("Scan history entry deleted.", "info")
+    flash(f'Scan run "{scan_record.name}" deleted.', "info")
     return redirect(url_for("scan.scan_files"))

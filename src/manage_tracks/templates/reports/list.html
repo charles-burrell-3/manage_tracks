@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros/ui.html" import page_header, empty_state, process_progress_widget %}
+{% from "macros/ui.html" import delete_modal, page_header, empty_state, process_progress_widget %}
 
 {% block title %}Run Reports · Manage Tracks{% endblock %}
 
@@ -60,7 +60,7 @@
               <thead>
                 <tr>
                   <th scope="col">Run</th>
-                  <th scope="col">JSON File</th>
+                  <th scope="col">Run Name</th>
                   <th scope="col" class="text-end">Tracks</th>
                   <th scope="col" class="text-end">Artists</th>
                   <th scope="col" class="text-end">Unknown Genres</th>
@@ -75,7 +75,7 @@
                       #{{ item.run.id }}
                       <span class="badge text-bg-success ms-1">Saved</span>
                     </td>
-                    <td class="text-break font-monospace">{{ item.run.json_path }}</td>
+                    <td class="text-break fw-medium">{{ item.run.display_label }}</td>
                     <td class="text-end font-monospace">{{ item.run.tracks | length }}</td>
                     <td class="text-end fw-semibold">{{ item.artist_count }}</td>
                     <td class="text-end">
@@ -95,17 +95,29 @@
                       >
                         <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>Report
                       </a>
-                      <form
-                        method="post"
-                        action="{{ url_for('process.process_tracks') }}"
-                        class="d-inline js-process-form"
-                        data-json-path="{{ item.run.json_path }}"
+                      {% if item.run.scan_run_id %}
+                        <form
+                          method="post"
+                          action="{{ url_for('process.process_tracks') }}"
+                          class="d-inline js-process-form"
+                          data-scan-id="{{ item.run.scan_run_id }}"
+                        >
+                          <input type="hidden" name="scan_id" value="{{ item.run.scan_run_id }}">
+                          <button type="submit" class="btn btn-outline-secondary btn-sm me-1">
+                            <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Re-process
+                          </button>
+                        </form>
+                      {% endif %}
+                      <button
+                        type="button"
+                        class="btn btn-outline-danger btn-sm"
+                        data-bs-toggle="modal"
+                        data-bs-target="#deleteReportModal-{{ item.run.id }}"
+                        title="Delete run report #{{ item.run.id }}"
+                        aria-label="Delete run report #{{ item.run.id }}"
                       >
-                        <input type="hidden" name="json_path" value="{{ item.run.json_path }}">
-                        <button type="submit" class="btn btn-outline-secondary btn-sm">
-                          <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Re-process
-                        </button>
-                      </form>
+                        <i class="bi bi-trash" aria-hidden="true"></i>
+                      </button>
                     </td>
                   </tr>
                 {% endfor %}
@@ -113,10 +125,18 @@
             </table>
           </div>
         </div>
+
+        {% for item in run_summaries %}
+          {{ delete_modal(
+            "deleteReportModal-" ~ item.run.id,
+            "Run #" ~ item.run.id ~ " (" ~ item.run.display_label ~ ")",
+            url_for("reports.delete_run_report", run_id=item.run.id)
+          ) }}
+        {% endfor %}
       {% else %}
         {{ empty_state(
           "No processed runs yet",
-          "Process a scanned JSON file first to generate a grouped artist and genre report.",
+          "Process a saved scan run first to generate a grouped artist and genre report.",
           url_for("process.process_tracks"),
           "Go to Process"
         ) }}

@@ -60,18 +60,16 @@
     }
   }
 
-  function setButtonsForPathBusy(jsonPath, fallbackBtn, busy) {
+  function setButtonsForScanBusy(scanId, fallbackBtn, busy) {
     let matched = false;
-    if (jsonPath) {
-      document.querySelectorAll(".js-process-form").forEach(function (form) {
-        const path = form.getAttribute("data-json-path");
-        if (path && path === jsonPath) {
-          const btn = form.querySelector('button[type="submit"]');
-          setButtonBusy(btn, busy);
-          matched = true;
-        }
-      });
-    }
+    document.querySelectorAll(".js-process-form").forEach(function (form) {
+      const formScanId = form.getAttribute("data-scan-id");
+      if (scanId && formScanId && String(formScanId) === String(scanId)) {
+        const btn = form.querySelector('button[type="submit"]');
+        setButtonBusy(btn, busy);
+        matched = true;
+      }
+    });
     if (!matched && fallbackBtn) {
       setButtonBusy(fallbackBtn, busy);
     }
@@ -111,7 +109,7 @@
       barEl.classList.add("bg-success");
       percentEl.classList.remove("text-bg-primary", "text-bg-danger");
       percentEl.classList.add("text-bg-success");
-      fileEl.textContent = data.json_path || "Done";
+      fileEl.textContent = data.run_name || "Done";
     } else if (data.status === "failed") {
       spinnerEl.classList.add("d-none");
       headingEl.textContent = "Processing Failed";
@@ -169,7 +167,10 @@
         reportLink.classList.add("d-none");
       }
     }
-    modalEl.querySelector("[data-live-modal-json]").textContent = data.json_path || "";
+    const modalRunEl = modalEl.querySelector("[data-live-modal-run]");
+    if (modalRunEl) {
+      modalRunEl.textContent = data.run_name || "";
+    }
 
     const errorsBox = modalEl.querySelector("[data-live-modal-errors-box]");
     const errorsTitle = modalEl.querySelector("[data-live-modal-errors-title]");
@@ -194,7 +195,7 @@
     }
   }
 
-  function pollJob(jobId, jsonPath, triggerBtn) {
+  function pollJob(jobId, scanId, triggerBtn) {
     const statusUrl = statusUrlTemplate.replace("__JOB_ID__", encodeURIComponent(jobId));
 
     async function tick() {
@@ -203,7 +204,7 @@
         const data = await resp.json();
         if (!resp.ok) {
           showProgressError(data.error || "Unable to fetch processing status.");
-          setButtonsForPathBusy(jsonPath, triggerBtn, false);
+          setButtonsForScanBusy(scanId, triggerBtn, false);
           return;
         }
 
@@ -212,14 +213,14 @@
         if (data.status === "running") {
           window.setTimeout(tick, 300);
         } else {
-          setButtonsForPathBusy(data.json_path || jsonPath, triggerBtn, false);
+          setButtonsForScanBusy(data.scan_id || scanId, triggerBtn, false);
           if (data.status === "completed") {
             showCompletionModal(data);
           }
         }
       } catch (_err) {
         showProgressError("Lost connection while checking processing progress.");
-        setButtonsForPathBusy(jsonPath, triggerBtn, false);
+        setButtonsForScanBusy(scanId, triggerBtn, false);
       }
     }
 
@@ -231,18 +232,14 @@
       event.preventDefault();
       const submitBtn = form.querySelector('button[type="submit"]');
       const scanIdInput = form.querySelector('input[name="scan_id"]');
-      const jsonPathInput = form.querySelector('input[name="json_path"]');
-      const dataPath = form.getAttribute("data-json-path") || "";
+      const dataScanId = form.getAttribute("data-scan-id") || "";
 
       const payload = {};
       if (scanIdInput && scanIdInput.value.trim()) {
         payload.scan_id = scanIdInput.value.trim();
       }
-      if (jsonPathInput && jsonPathInput.value.trim()) {
-        payload.json_path = jsonPathInput.value.trim();
-      }
 
-      const targetPath = dataPath || payload.json_path || "";
+      const targetScanId = dataScanId || payload.scan_id || "";
       showProgressError("");
       container.classList.remove("d-none");
       updateProgressUI({
@@ -255,7 +252,7 @@
         skipped_count: 0,
         current_file: "",
       });
-      setButtonsForPathBusy(targetPath, submitBtn, true);
+      setButtonsForScanBusy(targetScanId, submitBtn, true);
 
       try {
         const resp = await fetch(startUrl, {
@@ -269,18 +266,18 @@
         const data = await resp.json();
         if (!resp.ok) {
           updateProgressUI({ status: "failed", error_message: data.error });
-          setButtonsForPathBusy(targetPath, submitBtn, false);
+          setButtonsForScanBusy(targetScanId, submitBtn, false);
           return;
         }
 
-        const resolvedPath = data.json_path || targetPath;
-        setButtonsForPathBusy(resolvedPath, submitBtn, true);
+        const resolvedScanId = data.scan_id || targetScanId;
+        setButtonsForScanBusy(resolvedScanId, submitBtn, true);
         updateProgressUI(data);
 
         if (data.status === "running") {
-          pollJob(data.job_id, resolvedPath, submitBtn);
+          pollJob(data.job_id, resolvedScanId, submitBtn);
         } else {
-          setButtonsForPathBusy(resolvedPath, submitBtn, false);
+          setButtonsForScanBusy(resolvedScanId, submitBtn, false);
           if (data.status === "completed") {
             showCompletionModal(data);
           }
@@ -290,7 +287,7 @@
           status: "failed",
           error_message: "Unable to start track processing on the server.",
         });
-        setButtonsForPathBusy(targetPath, submitBtn, false);
+        setButtonsForScanBusy(targetScanId, submitBtn, false);
       }
     });
   });

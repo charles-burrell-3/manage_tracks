@@ -31,7 +31,7 @@
                       value="{{ item.run.id }}"
                       {% if form_data.get('run_id') == (item.run.id | string) %}selected{% endif %}
                     >
-                      Run #{{ item.run.id }} — {{ item.run.json_path }} ({{ item.golden_count }} golden tracks)
+                      Run #{{ item.run.id }} — {{ item.run.display_label }} ({{ item.golden_count }} golden tracks)
                     </option>
                   {% endfor %}
                 </select>

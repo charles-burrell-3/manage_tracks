@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "macros/ui.html" import page_header, process_progress_widget, report_iframe %}
+{% from "macros/ui.html" import delete_modal, page_header, process_progress_widget, report_iframe %}
 
 {% block title %}Run #{{ report.run.id }} Report · Manage Tracks{% endblock %}
 
@@ -7,7 +7,7 @@
   <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2 mb-3">
     <div>
       <h1 class="h4 mb-0">Run #{{ report.run.id }} Report</h1>
-      <div class="text-body-secondary small font-monospace text-break">{{ report.run.json_path }}</div>
+      <div class="text-body-secondary small text-break">{{ report.run.display_label }}</div>
     </div>
     <div class="d-flex flex-wrap gap-2">
       <form method="post" action="{{ url_for('dedup.run_deduplication') }}" class="d-inline">
@@ -16,20 +16,30 @@
           <i class="bi bi-stars me-1" aria-hidden="true"></i>Deduplicate
         </button>
       </form>
-      <form
-        method="post"
-        action="{{ url_for('process.process_tracks') }}"
-        class="d-inline js-process-form"
-        data-json-path="{{ report.run.json_path }}"
-      >
-        <input type="hidden" name="json_path" value="{{ report.run.json_path }}">
-        <button type="submit" class="btn btn-outline-secondary btn-sm">
-          <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Re-process Run
-        </button>
-      </form>
+      {% if report.run.scan_run_id %}
+        <form
+          method="post"
+          action="{{ url_for('process.process_tracks') }}"
+          class="d-inline js-process-form"
+          data-scan-id="{{ report.run.scan_run_id }}"
+        >
+          <input type="hidden" name="scan_id" value="{{ report.run.scan_run_id }}">
+          <button type="submit" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Re-process Run
+          </button>
+        </form>
+      {% endif %}
       <a href="{{ url_for('reports.genre_cache') }}" class="btn btn-outline-primary btn-sm">
         <i class="bi bi-tags me-1" aria-hidden="true"></i>Global Genre Cache
       </a>
+      <button
+        type="button"
+        class="btn btn-outline-danger btn-sm"
+        data-bs-toggle="modal"
+        data-bs-target="#deleteRunReportModal"
+      >
+        <i class="bi bi-trash me-1" aria-hidden="true"></i>Delete Report
+      </button>
       <a href="{{ url_for('reports.list_reports') }}" class="btn btn-outline-secondary btn-sm">
         <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>All Reports
       </a>
@@ -46,6 +56,12 @@
   {{ report_iframe(
     url_for("reports.run_report_frame", run_id=report.run.id, filter=filter_mode),
     "Run #" ~ report.run.id ~ " Artist, Top 10, and Track Report"
+  ) }}
+
+  {{ delete_modal(
+    "deleteRunReportModal",
+    "Run #" ~ report.run.id ~ " (" ~ report.run.display_label ~ ")",
+    url_for("reports.delete_run_report", run_id=report.run.id)
   ) }}
 {% endblock %}
 

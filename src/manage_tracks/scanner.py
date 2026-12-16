@@ -1,8 +1,7 @@
-"""Recursive audio file scanner, directory browser, and JSON file-tree exporter."""
+"""Recursive audio file scanner and directory browser."""
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
@@ -49,26 +48,6 @@ def _validate_single_path_name(name: str, *, empty_message: str, label: str) -> 
     ):
         raise ValueError(f"{label} must be a valid name without directory separators.")
     return cleaned_name
-
-
-def build_output_path(dest_dir: str | Path, filename: str) -> Path:
-    """Validate destination directory and filename, returning the output path."""
-    resolved_directory: Path = _resolve_existing_directory(
-        dest_dir,
-        required_message="Destination directory is required.",
-        missing_prefix="Destination directory does not exist",
-        not_dir_prefix="Destination path is not a directory",
-    )
-    cleaned_filename: str = _validate_single_path_name(
-        filename,
-        empty_message="JSON filename is required.",
-        label="Filename",
-    )
-
-    if not Path(cleaned_filename).suffix:
-        cleaned_filename = f"{cleaned_filename}.json"
-
-    return resolved_directory / cleaned_filename
 
 
 def create_directory(parent_path: str | Path, folder_name: str) -> Path:
@@ -198,34 +177,3 @@ def scan_audio_files(source_dir: str | Path) -> list[AudioFileRecord]:
                 )
 
     return discovered_files
-
-
-def save_file_tree_json(files: list[AudioFileRecord], output_path: str | Path) -> Path:
-    """Write the discovered file list to ``output_path`` in JSON format."""
-    raw_output_path: str = str(output_path).strip()
-    if not raw_output_path:
-        raise ValueError("Output file path is required.")
-
-    target_file: Path = Path(raw_output_path).expanduser()
-    if target_file.exists() and target_file.is_dir():
-        raise ValueError(f"Output path is a directory, not a file: {target_file}")
-
-    try:
-        target_file.parent.mkdir(parents=True, exist_ok=True)
-        payload: dict[str, list[AudioFileRecord]] = {"files": files}
-        target_file.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    except OSError as error:
-        raise ValueError(
-            f"Unable to write output file {target_file}: {error}"
-        ) from error
-
-    return target_file.resolve()
-
-
-def scan_and_export(
-    source_dir: str | Path, output_path: str | Path
-) -> tuple[list[AudioFileRecord], Path]:
-    """Scan ``source_dir`` for eligible audio files and save the JSON file tree."""
-    discovered_files: list[AudioFileRecord] = scan_audio_files(source_dir)
-    saved_json_path: Path = save_file_tree_json(discovered_files, output_path)
-    return discovered_files, saved_json_path
