@@ -29,7 +29,12 @@ _EXTRA_TABLE_COLUMNS: dict[str, dict[str, str]] = {
         "release_year": "INTEGER",
         "is_golden": "BOOLEAN NOT NULL DEFAULT 0",
     },
+    "scan_runs": {
+        "name": "VARCHAR(150)",
+    },
     "process_runs": {
+        "scan_run_id": "INTEGER",
+        "run_name": "VARCHAR(150)",
         "deduplicated_at": "DATETIME",
         "copy_destination_root": "VARCHAR(1024)",
         "directories_created_at": "DATETIME",
@@ -65,12 +70,16 @@ def _ensure_extra_columns() -> None:
                     f"{column_name} {column_definition}"
                 )
 
-    if not alter_statements:
-        return
-
     with db.engine.begin() as connection:
         for alter_sql in alter_statements:
             connection.execute(text(alter_sql))
+        if "scan_runs" in existing_tables:
+            connection.execute(
+                text(
+                    "UPDATE scan_runs SET name = 'Scan #' || id "
+                    "WHERE name IS NULL OR TRIM(name) = ''"
+                )
+            )
 
 
 def _register_cli_commands(app: Flask) -> None:

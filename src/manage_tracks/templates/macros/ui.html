@@ -91,7 +91,7 @@
 {% endmacro %}
 
 
-{% macro completion_modal(modal_id, title, files_count, source_path, output_path) %}
+{% macro completion_modal(modal_id, title, files_count, source_path, run_name) %}
   <div
     class="modal fade"
     id="{{ modal_id }}"
@@ -116,10 +116,10 @@
             </div>
           </div>
           <dl class="row small mb-0">
+            <dt class="col-sm-3 text-body-secondary">Run Name</dt>
+            <dd class="col-sm-9 fw-semibold">{{ run_name }}</dd>
             <dt class="col-sm-3 text-body-secondary">Source</dt>
-            <dd class="col-sm-9 text-break font-monospace">{{ source_path }}</dd>
-            <dt class="col-sm-3 text-body-secondary">Saved to</dt>
-            <dd class="col-sm-9 text-break font-monospace mb-0">{{ output_path }}</dd>
+            <dd class="col-sm-9 text-break font-monospace mb-0">{{ source_path }}</dd>
           </dl>
         </div>
         <div class="modal-footer">
@@ -332,8 +332,8 @@
           <dl class="row small mb-0">
             <dt class="col-sm-3 text-body-secondary">Time Taken</dt>
             <dd class="col-sm-9 font-monospace" data-live-modal-elapsed>0.0s</dd>
-            <dt class="col-sm-3 text-body-secondary">JSON File</dt>
-            <dd class="col-sm-9 text-break font-monospace mb-0" data-live-modal-json></dd>
+            <dt class="col-sm-3 text-body-secondary">Run</dt>
+            <dd class="col-sm-9 text-break font-monospace mb-0" data-live-modal-run></dd>
           </dl>
           <div class="alert alert-warning small mt-3 mb-0 d-none" data-live-modal-errors-box>
             <strong data-live-modal-errors-title>Skipped files:</strong>

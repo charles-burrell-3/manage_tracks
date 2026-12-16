@@ -1,8 +1,7 @@
-"""Unit tests for Task 01 scan web routes, directory picker API, and popup."""
+"""Unit tests for Task 01 & 11 DB-backed scan web routes and duplicate-name alerts."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 from flask import Flask
@@ -10,7 +9,7 @@ from flask.testing import FlaskClient
 from pytest import MonkeyPatch
 from sqlalchemy.exc import SQLAlchemyError
 
-from manage_tracks.models import ScanRun, db
+from manage_tracks.models import ScanRun, ScanRunFile, db
 
 
 def test_browse_api_lists_directories_and_handles_errors(
@@ -70,24 +69,22 @@ def test_browse_mkdir_api_creates_folder_and_validates(
 
 
 def test_scan_page_get(client: FlaskClient) -> None:
-    """GET / renders directory pickers, filename input, and picker modal."""
+    """GET / renders run name input, source directory picker, and duplicate alert."""
     resp = client.get("/")
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert "Scan Audio Files" in body
+    assert 'name="run_name"' in body
     assert 'name="source_path"' in body
-    assert 'name="dest_dir"' in body
-    assert 'name="output_filename"' in body
+    assert 'id="duplicateRunNameAlert"' in body
     assert 'id="directoryPickerModal"' in body
-    assert 'data-dir-picker-allow-create="true"' in body
-    assert 'data-mkdir-url="/api/browse/mkdir"' in body
     assert 'id="scanCompleteModal"' not in body
 
 
-def test_scan_post_success_shows_popup_and_writes_json(
+def test_scan_post_stores_in_db_and_rejects_duplicate_names(
     app: Flask, client: FlaskClient, tmp_path: Path
 ) -> None:
-    """POST / scans recursively, writes named JSON in dest_dir, and shows popup."""
+    """POST / stores ScanRun + ScanRunFile in DB and blocks duplicate names."""
     src_dir = tmp_path / "external_drive"
     sub = src_dir / "jazz"
     sub.mkdir(parents=True)
@@ -95,82 +92,62 @@ def test_scan_post_success_shows_popup_and_writes_json(
     (sub / "b.ogg").write_bytes(b"2")
     (sub / "ignore.pdf").write_bytes(b"3")
 
-    dest_dir = tmp_path / "exports"
-    dest_dir.mkdir()
-
     resp = client.post(
         "/",
-        data={
-            "source_path": str(src_dir),
-            "dest_dir": str(dest_dir),
-            "output_filename": "my_library",
-        },
+        data={"run_name": "External Jazz", "source_path": str(src_dir)},
     )
     assert resp.status_code == 200
     body = resp.get_data(as_text=True)
     assert 'id="scanCompleteModal"' in body
     assert "Scan Complete" in body
-    assert "files read" in body
+    assert "External Jazz" in body
     assert ">2<" in body
-
-    out_file = dest_dir / "my_library.json"
-    assert out_file.exists()
-    data = json.loads(out_file.read_text(encoding="utf-8"))
-    assert len(data["files"]) == 2
-    assert {f["filename"] for f in data["files"]} == {"a.mp3", "b.ogg"}
 
     with app.app_context():
         runs = db.session.query(ScanRun).all()
         assert len(runs) == 1
+        assert runs[0].name == "External Jazz"
+        assert not runs[0].output_path
         assert runs[0].files_count == 2
-        assert runs[0].output_path == str(out_file.resolve())
+        assert len(runs[0].files) == 2
+        assert {f.filename for f in runs[0].files} == {"a.mp3", "b.ogg"}
         assert "ScanRun" in repr(runs[0])
+        assert "ScanRunFile" in repr(runs[0].files[0])
         expected_ts = runs[0].created_at.strftime("%Y-%m-%d %H:%M")
 
     assert expected_ts in body
 
+    # Live duplicate-name check endpoint detects case-insensitive match
+    check_taken = client.get("/api/scans/check-name?name=external%20jazz")
+    assert check_taken.status_code == 200
+    assert check_taken.get_json() == {"name": "external jazz", "exists": True}
+
+    check_free = client.get("/api/scans/check-name?name=Brand%20New")
+    assert check_free.status_code == 200
+    assert check_free.get_json() == {"name": "Brand New", "exists": False}
+
+    # Submitting a duplicate run name returns 400 with warning alert
+    dup_resp = client.post(
+        "/",
+        data={"run_name": "external jazz", "source_path": str(src_dir)},
+    )
+    assert dup_resp.status_code == 400
+    assert "already exists" in dup_resp.get_data(as_text=True)
+
 
 def test_scan_post_validation_errors(client: FlaskClient, tmp_path: Path) -> None:
-    """Missing fields, invalid filename, or missing directories return 400."""
-    resp_empty = client.post(
-        "/", data={"source_path": "", "dest_dir": "", "output_filename": ""}
-    )
+    """Missing fields or nonexistent source directory return 400."""
+    resp_empty = client.post("/", data={"run_name": "", "source_path": ""})
     assert resp_empty.status_code == 400
     body_empty = resp_empty.get_data(as_text=True)
+    assert "Please enter a unique name for this run." in body_empty
     assert "Please choose a source directory." in body_empty
-    assert "Please choose a destination directory." in body_empty
-    assert "Please enter a JSON filename." in body_empty
-
-    resp_bad_name = client.post(
-        "/",
-        data={
-            "source_path": str(tmp_path),
-            "dest_dir": str(tmp_path),
-            "output_filename": "../evil.json",
-        },
-    )
-    assert resp_bad_name.status_code == 400
-    assert "without directory separators" in resp_bad_name.get_data(as_text=True)
-
-    resp_missing_dest = client.post(
-        "/",
-        data={
-            "source_path": str(tmp_path),
-            "dest_dir": str(tmp_path / "missing_dest"),
-            "output_filename": "out.json",
-        },
-    )
-    assert resp_missing_dest.status_code == 400
-    assert "Destination directory does not exist" in resp_missing_dest.get_data(
-        as_text=True
-    )
 
     resp_missing_src = client.post(
         "/",
         data={
+            "run_name": "Missing Source",
             "source_path": str(tmp_path / "missing_src"),
-            "dest_dir": str(tmp_path),
-            "output_filename": "out.json",
         },
     )
     assert resp_missing_src.status_code == 400
@@ -180,12 +157,15 @@ def test_scan_post_validation_errors(client: FlaskClient, tmp_path: Path) -> Non
 def test_scan_delete_and_db_rollback(
     app: Flask, client: FlaskClient, tmp_path: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    """Scan history entries can be deleted, and DB commit errors roll back cleanly."""
+    """Scan runs can be deleted, and DB commit errors roll back cleanly."""
     with app.app_context():
         run = ScanRun(
+            name="Initial Run",
             source_path=str(tmp_path),
-            output_path=str(tmp_path / "out.json"),
             files_count=1,
+        )
+        run.files.append(
+            ScanRunFile(filename="a.mp3", filepath=str(tmp_path / "a.mp3"))
         )
         db.session.add(run)
         db.session.commit()
@@ -198,24 +178,20 @@ def test_scan_delete_and_db_rollback(
 
     resp_save_err = client.post(
         "/",
-        data={
-            "source_path": str(tmp_path),
-            "dest_dir": str(tmp_path),
-            "output_filename": "exported.json",
-        },
+        data={"run_name": "DB Error Run", "source_path": str(tmp_path)},
     )
-    assert resp_save_err.status_code == 200
-    assert "scan history could not be saved" in resp_save_err.get_data(as_text=True)
-    assert (tmp_path / "exported.json").exists()
+    assert resp_save_err.status_code == 500
+    assert "database error" in resp_save_err.get_data(as_text=True)
 
     resp_del_err = client.post(f"/scans/{run_id}/delete", follow_redirects=True)
     assert resp_del_err.status_code == 200
-    assert "Unable to delete scan history entry" in resp_del_err.get_data(as_text=True)
+    assert "Unable to delete scan run" in resp_del_err.get_data(as_text=True)
 
     monkeypatch.undo()
 
     resp_del = client.post(f"/scans/{run_id}/delete", follow_redirects=True)
     assert resp_del.status_code == 200
-    assert "Scan history entry deleted" in resp_del.get_data(as_text=True)
+    assert "deleted" in resp_del.get_data(as_text=True)
     with app.app_context():
         assert db.session.get(ScanRun, run_id) is None
+        assert db.session.query(ScanRunFile).count() == 0

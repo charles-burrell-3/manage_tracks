@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from flask import Blueprint, flash, jsonify, redirect, render_template, request, url_for
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.wrappers.response import Response
 
 from manage_tracks.genres import (
@@ -127,6 +128,25 @@ def run_report(run_id: int) -> str:
 def run_report_frame(run_id: int) -> str:
     """Render the compact, scrollable Run Report inside an iframe."""
     return _render_run_report(run_id, "reports/detail_frame.html")
+
+
+@reports_blueprint.route("/<int:run_id>/delete", methods=["POST"])
+def delete_run_report(run_id: int) -> Response:
+    """Delete a saved processed run report and its grouped artist/track rows."""
+    process_run: ProcessRun = db.get_or_404(ProcessRun, run_id)
+    run_label: str = process_run.display_label
+    try:
+        db.session.delete(process_run)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        flash(
+            f"Unable to delete run report #{run_id} due to a database error.", "danger"
+        )
+        return redirect(url_for("reports.list_reports"))
+
+    flash(f'Deleted run report #{run_id} ("{run_label}").', "info")
+    return redirect(url_for("reports.list_reports"))
 
 
 @reports_blueprint.route("/genres")

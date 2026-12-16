@@ -18,8 +18,14 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from manage_tracks.genres import export_genre_cache_to_json, sync_artist_genre_cache
 from manage_tracks.metadata import Track as TrackMetadata
-from manage_tracks.metadata import extract_track_metadata, load_json_file_paths
-from manage_tracks.models import ProcessRun, ProcessRunArtist, ProcessRunTrack, db
+from manage_tracks.metadata import extract_track_metadata
+from manage_tracks.models import (
+    ProcessRun,
+    ProcessRunArtist,
+    ProcessRunTrack,
+    ScanRun,
+    db,
+)
 from manage_tracks.models import Track as TrackModel
 from manage_tracks.types import ProcessJobSnapshot
 
@@ -41,10 +47,11 @@ def get_max_threads(default: int = DEFAULT_MAX_THREADS) -> int:
 
 @dataclass
 class ProcessSummary:
-    """Result summary for a Task 02 JSON track-processing run."""
+    """Result summary for a database-backed track-processing run."""
 
-    json_path: str
     total_files: int
+    run_name: str = ""
+    scan_run_id: int | None = None
     created_count: int = 0
     updated_count: int = 0
     skipped_count: int = 0
@@ -55,6 +62,15 @@ class ProcessSummary:
     def processed_count(self) -> int:
         """Total number of tracks successfully created or updated."""
         return self.created_count + self.updated_count
+
+    @property
+    def display_label(self) -> str:
+        """Return run name when available, otherwise a fallback scan label."""
+        if self.run_name:
+            return self.run_name
+        if self.scan_run_id is not None:
+            return f"Scan #{self.scan_run_id}"
+        return "Processed Run"
 
 
 ProgressCallback = Callable[[int, int, str, ProcessSummary], None]
@@ -114,7 +130,8 @@ def _upsert_track_record(track_metadata: TrackMetadata) -> tuple[TrackModel, boo
 
 def _build_process_run_record(
     *,
-    resolved_json_path: str,
+    scan_run_id: int | None,
+    run_name: str | None,
     summary: ProcessSummary,
     elapsed_seconds: float,
     artist_track_counts: dict[str, int],
@@ -123,7 +140,9 @@ def _build_process_run_record(
 ) -> ProcessRun:
     """Create a ``ProcessRun`` populated with its grouped artists and tracks."""
     process_run: ProcessRun = ProcessRun(
-        json_path=resolved_json_path,
+        scan_run_id=scan_run_id,
+        run_name=run_name,
+        json_path="",
         total_files=summary.total_files,
         created_count=summary.created_count,
         updated_count=summary.updated_count,
@@ -159,18 +178,20 @@ def _build_process_run_record(
     return process_run
 
 
-def process_json_tracks(
-    json_path: str | Path,
+def _process_audio_paths(
+    audio_file_paths: list[Path],
+    *,
+    scan_run_id: int | None = None,
+    run_name: str | None = None,
     on_progress: ProgressCallback | None = None,
     max_workers: int | None = None,
 ) -> ProcessSummary:
-    """Read audio paths from ``json_path``, extract metadata in parallel, and save."""
-    resolved_json_path: str = str(Path(str(json_path).strip()).expanduser().resolve())
-    audio_file_paths: list[Path] = load_json_file_paths(json_path)
-
+    """Extract metadata in parallel for ``audio_file_paths`` and persist to DB."""
     total_files: int = len(audio_file_paths)
     summary: ProcessSummary = ProcessSummary(
-        json_path=resolved_json_path, total_files=total_files
+        run_name=run_name or "",
+        scan_run_id=scan_run_id,
+        total_files=total_files,
     )
     started_at: float = time.monotonic()
     artist_track_counts: dict[str, int] = defaultdict(int)
@@ -229,7 +250,8 @@ def process_json_tracks(
 
     elapsed_seconds: float = round(max(0.0, time.monotonic() - started_at), 2)
     process_run: ProcessRun = _build_process_run_record(
-        resolved_json_path=resolved_json_path,
+        scan_run_id=scan_run_id,
+        run_name=run_name,
         summary=summary,
         elapsed_seconds=elapsed_seconds,
         artist_track_counts=artist_track_counts,
@@ -250,27 +272,47 @@ def process_json_tracks(
     return summary
 
 
-def latest_runs_by_json_path() -> dict[str, ProcessRun]:
-    """Return the most recent saved ``ProcessRun`` keyed by resolved ``json_path``."""
+def process_scan_run(
+    scan_run: ScanRun,
+    on_progress: ProgressCallback | None = None,
+    max_workers: int | None = None,
+) -> ProcessSummary:
+    """Process all audio files recorded under ``scan_run`` in the database."""
+    audio_file_paths: list[Path] = [
+        Path(file_record.filepath) for file_record in scan_run.files
+    ]
+    return _process_audio_paths(
+        audio_file_paths,
+        scan_run_id=scan_run.id,
+        run_name=scan_run.name,
+        on_progress=on_progress,
+        max_workers=max_workers,
+    )
+
+
+def latest_runs_by_scan_id() -> dict[int, ProcessRun]:
+    """Return the most recent saved ``ProcessRun`` keyed by ``scan_run_id``."""
     saved_runs: list[ProcessRun] = list(
         db.session.scalars(
-            select(ProcessRun).order_by(
-                ProcessRun.created_at.desc(), ProcessRun.id.desc()
-            )
+            select(ProcessRun)
+            .where(ProcessRun.scan_run_id.is_not(None))
+            .order_by(ProcessRun.created_at.desc(), ProcessRun.id.desc())
         ).all()
     )
-    latest_by_path: dict[str, ProcessRun] = {}
+    latest_by_scan: dict[int, ProcessRun] = {}
     for process_run in saved_runs:
-        latest_by_path.setdefault(process_run.json_path, process_run)
-    return latest_by_path
+        if process_run.scan_run_id is not None:
+            latest_by_scan.setdefault(process_run.scan_run_id, process_run)
+    return latest_by_scan
 
 
 @dataclass
 class ProcessJob:
-    """Tracks live progress of a background JSON track-processing job."""
+    """Tracks live progress of a background track-processing job."""
 
     job_id: str
-    json_path: str
+    scan_id: int | None = None
+    run_name: str = ""
     status: str = "running"
     total_files: int = 0
     processed_files: int = 0
@@ -310,7 +352,8 @@ class ProcessJob:
         """Serialize job progress for JSON API responses."""
         return {
             "job_id": self.job_id,
-            "json_path": self.json_path,
+            "scan_id": self.scan_id,
+            "run_name": self.run_name,
             "status": self.status,
             "total_files": self.total_files,
             "processed_files": self.processed_files,
@@ -328,17 +371,21 @@ class ProcessJob:
 
 
 class ProcessJobManager:
-    """Thread-safe registry for background JSON track-processing jobs."""
+    """Thread-safe registry for background track-processing jobs."""
 
     def __init__(self) -> None:
         self._lock: threading.Lock = threading.Lock()
         self._jobs: dict[str, ProcessJob] = {}
-        self._active_by_path: dict[str, str] = {}
+        self._active_by_key: dict[str, str] = {}
 
-    def active_json_paths(self) -> set[str]:
-        """Return resolved JSON paths that currently have a running job."""
+    def active_scan_ids(self) -> set[int]:
+        """Return scan run IDs that currently have a running processing job."""
         with self._lock:
-            return set(self._active_by_path.keys())
+            return {
+                int(key.removeprefix("scan:"))
+                for key in self._active_by_key
+                if key.startswith("scan:")
+            }
 
     def get_job(self, job_id: str) -> ProcessJobSnapshot | None:
         """Return a thread-safe snapshot of a job by ID, or None if unknown."""
@@ -350,30 +397,25 @@ class ProcessJobManager:
         """Clear all tracked jobs (intended for test isolation)."""
         with self._lock:
             self._jobs.clear()
-            self._active_by_path.clear()
+            self._active_by_key.clear()
 
-    def start_job(
-        self, app: Flask, json_path: str | Path, *, run_async: bool = True
+    def _launch_job(
+        self,
+        *,
+        app: Flask,
+        dedup_key: str,
+        job: ProcessJob,
+        runner: Callable[[ProgressCallback], ProcessSummary],
+        run_async: bool,
     ) -> ProcessJobSnapshot:
-        """Start processing ``json_path`` in the background and return its snapshot."""
-        audio_paths: list[Path] = load_json_file_paths(json_path)
-        resolved_json_path: str = str(
-            Path(str(json_path).strip()).expanduser().resolve()
-        )
-
+        """Register and execute a processing job synchronously or in a thread."""
         with self._lock:
-            existing_job_id: str | None = self._active_by_path.get(resolved_json_path)
+            existing_job_id: str | None = self._active_by_key.get(dedup_key)
             if existing_job_id is not None and existing_job_id in self._jobs:
                 return self._jobs[existing_job_id].to_dict()
 
-            job_id: str = uuid.uuid4().hex
-            job: ProcessJob = ProcessJob(
-                job_id=job_id,
-                json_path=resolved_json_path,
-                total_files=len(audio_paths),
-            )
-            self._jobs[job_id] = job
-            self._active_by_path[resolved_json_path] = job_id
+            self._jobs[job.job_id] = job
+            self._active_by_key[dedup_key] = job.job_id
             initial_snapshot: ProcessJobSnapshot = job.to_dict()
 
         def _update_progress(
@@ -394,9 +436,7 @@ class ProcessJobManager:
         def _run_worker() -> None:
             try:
                 with app.app_context():
-                    summary: ProcessSummary = process_json_tracks(
-                        resolved_json_path, on_progress=_update_progress
-                    )
+                    summary: ProcessSummary = runner(_update_progress)
                 with self._lock:
                     job.processed_files = summary.total_files
                     job.total_files = summary.total_files
@@ -414,8 +454,8 @@ class ProcessJobManager:
             finally:
                 with self._lock:
                     job.finished_at = time.monotonic()
-                    if self._active_by_path.get(resolved_json_path) == job_id:
-                        del self._active_by_path[resolved_json_path]
+                    if self._active_by_key.get(dedup_key) == job.job_id:
+                        del self._active_by_key[dedup_key]
 
         if run_async:
             worker_thread: threading.Thread = threading.Thread(
@@ -427,6 +467,35 @@ class ProcessJobManager:
         _run_worker()
         with self._lock:
             return job.to_dict()
+
+    def start_scan_job(
+        self, app: Flask, scan_run_id: int, *, run_async: bool = True
+    ) -> ProcessJobSnapshot:
+        """Start processing a DB-backed ``ScanRun`` and return its progress snapshot."""
+        scan_record: ScanRun | None = db.session.get(ScanRun, scan_run_id)
+        if scan_record is None:
+            raise ValueError("Selected scan run was not found.")
+
+        job: ProcessJob = ProcessJob(
+            job_id=uuid.uuid4().hex,
+            scan_id=scan_record.id,
+            run_name=scan_record.name,
+            total_files=len(scan_record.files),
+        )
+
+        def _runner(on_progress: ProgressCallback) -> ProcessSummary:
+            loaded_scan: ScanRun | None = db.session.get(ScanRun, scan_run_id)
+            if loaded_scan is None:
+                raise ValueError("Selected scan run was not found.")
+            return process_scan_run(loaded_scan, on_progress=on_progress)
+
+        return self._launch_job(
+            app=app,
+            dedup_key=f"scan:{scan_run_id}",
+            job=job,
+            runner=_runner,
+            run_async=run_async,
+        )
 
 
 job_manager: ProcessJobManager = ProcessJobManager()

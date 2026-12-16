@@ -178,3 +178,20 @@ Refactor the codebase to adhere to clean code standards with human-readable func
   - Extract cohesive helper functions (`_resolve_existing_directory`, `_validate_single_path_name`, `_upsert_track_record`, `_build_process_run_record`, `_build_top_groups`, `_build_top_genres`, `_build_top_release_years`, and route render helpers) to eliminate duplication.
 - **Explicit Type Annotations**:
   - Annotate standalone local variables, function parameters, and return types across all application modules while keeping 100% test compatibility and >= 80% coverage.
+
+
+# Task 11
+
+## Overview
+Store initial directory scan runs and processed track outputs exclusively in the database (instead of exporting or reading JSON track files), require a unique user-assigned name for each run alongside the input directory, alert the user immediately in the UI if a desired run name already exists, and allow deleting saved run reports.
+
+## Requirements
+- **Database-Only Initial Runs & Processed Tracks**:
+  - Persist each initial scan run (`ScanRun`) with a unique `name` and store all discovered eligible audio files as `ScanRunFile` rows in SQLAlchemy.
+  - Persist all processed track outputs (`Track`, `ProcessRun`, `ProcessRunArtist`, and `ProcessRunTrack`) exclusively in SQLAlchemy directly from saved `ScanRun` records (`process_scan_run()`), with all legacy JSON file-tree export/import code paths removed.
+  - Preserve the external JSON artist genre cache (`instance/genre_cache.json`) so genre mappings survive fresh database resets.
+- **Unique Run Name & Duplicate Alert**:
+  - Prompt the user for both **Run Name** and **Source Directory** on `/`.
+  - Enforce case-insensitive uniqueness on `ScanRun.name` both server-side (`POST /` returning HTTP 400 with alert + inline validation error) and live in the browser (`GET /api/scans/check-name?name=...` displaying an immediate Bootstrap warning alert and disabling submit when a duplicate name is entered).
+- **Delete Run Reports**:
+  - Provide a delete action with confirmation modal (`POST /reports/<run_id>/delete`) on `/reports/` and `/reports/<run_id>` to remove saved run reports and their associated run tracks/artists.

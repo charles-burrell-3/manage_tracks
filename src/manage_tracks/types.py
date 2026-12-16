@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
 
 class AudioFileRecord(TypedDict):
-    """Single audio file entry written to the Task 01 JSON file tree."""
+    """Single audio file entry discovered during a directory scan."""
 
     filename: str
     filepath: str
@@ -44,7 +44,8 @@ class ProcessJobSnapshot(TypedDict):
     """Thread-safe progress snapshot for a background track-processing job."""
 
     job_id: str
-    json_path: str
+    scan_id: int | None
+    run_name: str
     status: str
     total_files: int
     processed_files: int

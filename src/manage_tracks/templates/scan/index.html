@@ -9,12 +9,32 @@
     <div class="col-12 col-lg-8">
       {{ page_header(
         "Scan Audio Files",
-        "Choose a source folder on disk or an external drive, pick a destination folder, and name the JSON file to export."
+        "Assign a unique run name and select a folder on disk or an external drive. Eligible audio files (.mp3, .m4a, .wav, .ogg) are saved directly in the database."
       ) }}
 
       <div class="card shadow-sm mb-4">
         <div class="card-body p-4">
-          <form method="post" novalidate>
+          <form method="post" id="scanForm" novalidate>
+            {{ text_field(
+              "run_name",
+              "Run Name",
+              value=form_data.get("run_name", ""),
+              required=True,
+              placeholder="e.g. External Drive 2026",
+              help_text="Must be unique across all saved runs.",
+              error=errors.get("run_name")
+            ) }}
+
+            <div
+              id="duplicateRunNameAlert"
+              class="alert alert-warning py-2 small d-none"
+              role="alert"
+              data-check-url="{{ url_for('scan.check_run_name') }}"
+            >
+              <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>
+              <span data-duplicate-message></span>
+            </div>
+
             {{ directory_picker_field(
               "source_path",
               "Source Directory (Disk or External Hard Drive)",
@@ -26,31 +46,9 @@
               picker_title="Choose Source Directory"
             ) }}
 
-            {{ directory_picker_field(
-              "dest_dir",
-              "Destination Directory",
-              value=form_data.get("dest_dir", ""),
-              required=True,
-              placeholder="Click Choose… to select a destination folder",
-              help_text="Folder where the generated JSON file will be saved. You can also create a new folder in the picker.",
-              error=errors.get("dest_dir"),
-              picker_title="Choose Destination Directory",
-              allow_create=True
-            ) }}
-
-            {{ text_field(
-              "output_filename",
-              "Generated JSON Filename",
-              value=form_data.get("output_filename", "tracks_tree.json"),
-              required=True,
-              placeholder="tracks_tree.json",
-              help_text="If no file extension is provided, .json will be added automatically.",
-              error=errors.get("output_filename")
-            ) }}
-
             <div class="d-grid d-sm-flex justify-content-sm-end pt-2">
-              <button type="submit" class="btn btn-primary px-4">
-                <i class="bi bi-folder-symlink me-2"></i>Scan &amp; Save JSON
+              <button type="submit" id="scanSubmitBtn" class="btn btn-primary px-4">
+                <i class="bi bi-folder-symlink me-2" aria-hidden="true"></i>Scan &amp; Save Run
               </button>
             </div>
           </form>
@@ -74,8 +72,8 @@
             <table class="table table-hover align-middle mb-0 small">
               <thead>
                 <tr>
-                  <th scope="col">Source</th>
-                  <th scope="col" class="d-none d-md-table-cell">Output File</th>
+                  <th scope="col">Run Name</th>
+                  <th scope="col" class="d-none d-md-table-cell">Source</th>
                   <th scope="col" class="text-nowrap">Scanned</th>
                   <th scope="col" class="text-end">Files</th>
                   <th scope="col" class="text-end">Action</th>
@@ -83,10 +81,10 @@
               </thead>
               <tbody>
                 {% for run in recent_scans %}
-                  {% set saved_run = saved_runs_by_path.get(run.output_path) if saved_runs_by_path is defined else None %}
+                  {% set saved_run = saved_runs_by_scan_id.get(run.id) if saved_runs_by_scan_id is defined else None %}
                   <tr>
-                    <td class="text-break font-monospace">
-                      {{ run.source_path }}
+                    <td class="fw-semibold">
+                      {{ run.name }}
                       {% if saved_run %}
                         <a
                           href="{{ url_for('reports.run_report', run_id=saved_run.id) }}"
@@ -97,25 +95,25 @@
                       {% endif %}
                     </td>
                     <td class="d-none d-md-table-cell text-break font-monospace text-body-secondary">
-                      {{ run.output_path }}
+                      {{ run.source_path }}
                     </td>
                     <td class="text-nowrap font-monospace text-body-secondary">
                       {{ run.created_at.strftime("%Y-%m-%d %H:%M") if run.created_at else "—" }}
                     </td>
                     <td class="text-end fw-semibold">{{ run.files_count }}</td>
                     <td class="text-end text-nowrap">
-                      {% set is_running = run.output_path in active_json_paths %}
+                      {% set is_running = run.id in active_scan_ids %}
                       <form
                         method="post"
                         action="{{ url_for('process.process_tracks') }}"
                         class="d-inline me-1 js-process-form"
-                        data-json-path="{{ run.output_path }}"
+                        data-scan-id="{{ run.id }}"
                       >
                         <input type="hidden" name="scan_id" value="{{ run.id }}">
                         <button
                           type="submit"
                           class="btn btn-outline-primary btn-sm"
-                          title="{{ 'Re-process tracks from this JSON' if saved_run else 'Process tracks from this JSON' }}"
+                          title="{{ 'Re-process tracks from this run' if saved_run else 'Process tracks from this run' }}"
                           {% if is_running %}disabled{% endif %}
                         >
                           {% if is_running %}
@@ -135,8 +133,8 @@
                         <button
                           type="submit"
                           class="btn btn-outline-danger btn-sm"
-                          title="Remove from history"
-                          aria-label="Remove scan {{ run.id }} from history"
+                          title="Delete scan run"
+                          aria-label="Delete scan {{ run.name }}"
                         >
                           <i class="bi bi-trash"></i>
                         </button>
@@ -164,7 +162,7 @@
       "Scan Complete",
       scan_result.files_count,
       scan_result.source_path,
-      scan_result.output_path
+      scan_result.run_name
     ) }}
   {% endif %}
 {% endblock %}
@@ -172,6 +170,51 @@
 {% block scripts %}
   <script src="{{ url_for('static', filename='js/dir_picker.js') }}"></script>
   <script src="{{ url_for('static', filename='js/process_progress.js') }}"></script>
+  <script>
+    (function () {
+      var nameInput = document.getElementById("run_name");
+      var alertEl = document.getElementById("duplicateRunNameAlert");
+      var submitBtn = document.getElementById("scanSubmitBtn");
+      if (!nameInput || !alertEl) return;
+      var checkUrl = alertEl.getAttribute("data-check-url");
+      var msgEl = alertEl.querySelector("[data-duplicate-message]");
+      var timer = null;
+
+      async function checkDuplicate() {
+        var val = nameInput.value.trim();
+        if (!val) {
+          alertEl.classList.add("d-none");
+          if (submitBtn) submitBtn.disabled = false;
+          return;
+        }
+        try {
+          var resp = await fetch(checkUrl + "?name=" + encodeURIComponent(val), {
+            headers: { Accept: "application/json" }
+          });
+          var data = await resp.json();
+          if (data.exists) {
+            msgEl.textContent =
+              'A run named "' + val + '" already exists. Please choose a unique name.';
+            alertEl.classList.remove("d-none");
+            nameInput.classList.add("is-invalid");
+            if (submitBtn) submitBtn.disabled = true;
+          } else {
+            alertEl.classList.add("d-none");
+            nameInput.classList.remove("is-invalid");
+            if (submitBtn) submitBtn.disabled = false;
+          }
+        } catch (_err) {
+          // Fall back to server-side validation on submit
+        }
+      }
+
+      nameInput.addEventListener("input", function () {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(checkDuplicate, 250);
+      });
+      nameInput.addEventListener("blur", checkDuplicate);
+    })();
+  </script>
   {% if scan_result %}
     <script>
       document.addEventListener("DOMContentLoaded", function () {

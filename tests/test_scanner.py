@@ -1,53 +1,17 @@
-"""Unit tests for the recursive audio scanner, directory browser, and JSON exporter."""
+"""Unit tests for the recursive audio scanner and directory browser."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import pytest
 
 from manage_tracks.scanner import (
     ELIGIBLE_EXTENSIONS,
-    build_output_path,
     create_directory,
     list_directories,
-    save_file_tree_json,
-    scan_and_export,
     scan_audio_files,
 )
-
-
-def test_build_output_path_valid_and_auto_extension(tmp_path: Path) -> None:
-    """build_output_path joins destination dir and filename, appending .json if bare."""
-    assert build_output_path(tmp_path, "my_tracks") == tmp_path.resolve() / (
-        "my_tracks.json"
-    )
-    assert build_output_path(tmp_path, "export.json") == tmp_path.resolve() / (
-        "export.json"
-    )
-    assert build_output_path(tmp_path, "tree.txt") == tmp_path.resolve() / "tree.txt"
-
-
-def test_build_output_path_validation_errors(tmp_path: Path) -> None:
-    """build_output_path rejects invalid directories and unsafe filenames."""
-    with pytest.raises(ValueError, match="Destination directory is required"):
-        build_output_path("", "tracks.json")
-
-    with pytest.raises(ValueError, match="does not exist"):
-        build_output_path(tmp_path / "missing", "tracks.json")
-
-    file_not_dir = tmp_path / "file.txt"
-    file_not_dir.write_text("x", encoding="utf-8")
-    with pytest.raises(ValueError, match="not a directory"):
-        build_output_path(file_not_dir, "tracks.json")
-
-    with pytest.raises(ValueError, match="JSON filename is required"):
-        build_output_path(tmp_path, "   ")
-
-    for bad_name in ("sub/tracks.json", "..", ".", "a\\b.json"):
-        with pytest.raises(ValueError, match="without directory separators"):
-            build_output_path(tmp_path, bad_name)
 
 
 def test_create_directory_success_and_validation_errors(
@@ -164,46 +128,3 @@ def test_scan_audio_files_validation_errors(tmp_path: Path) -> None:
     regular_file.write_bytes(b"data")
     with pytest.raises(ValueError, match="not a directory"):
         scan_audio_files(regular_file)
-
-
-def test_save_file_tree_json_and_scan_and_export(tmp_path: Path) -> None:
-    """Export writes JSON with a files array of filename/filepath dicts."""
-    music_dir = tmp_path / "music"
-    sub_dir = music_dir / "disc1"
-    sub_dir.mkdir(parents=True)
-    track_path = sub_dir / "hello.mp3"
-    track_path.write_bytes(b"audio")
-
-    output_file = tmp_path / "out" / "tree.json"
-    files, saved_path = scan_and_export(music_dir, output_file)
-
-    assert len(files) == 1
-    assert saved_path == output_file.resolve()
-
-    loaded = json.loads(saved_path.read_text(encoding="utf-8"))
-    assert loaded == {
-        "files": [
-            {
-                "filename": "hello.mp3",
-                "filepath": str(track_path.resolve()),
-            }
-        ]
-    }
-
-
-def test_save_file_tree_json_validation_errors(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """JSON exporter rejects empty paths, directories, and OS write errors."""
-    with pytest.raises(ValueError, match="required"):
-        save_file_tree_json([], "")
-
-    with pytest.raises(ValueError, match="directory"):
-        save_file_tree_json([], tmp_path)
-
-    def _fail_write(*_args: object, **_kwargs: object) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(Path, "write_text", _fail_write)
-    with pytest.raises(ValueError, match="Unable to write output file"):
-        save_file_tree_json([], tmp_path / "tree.json")

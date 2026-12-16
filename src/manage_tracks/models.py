@@ -68,22 +68,53 @@ class Track(db.Model):
 
 
 class ScanRun(db.Model):
-    """Records a completed recursive audio directory scan and JSON export."""
+    """Records a completed recursive audio directory scan stored in the database."""
 
     __tablename__ = "scan_runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(
+        String(150), unique=True, nullable=False, index=True
+    )
     source_path: Mapped[str] = mapped_column(String(1024), nullable=False)
-    output_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    output_path: Mapped[str | None] = mapped_column(
+        String(1024), nullable=True, default=""
+    )
     files_count: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )
 
+    files: Mapped[list[ScanRunFile]] = relationship(
+        back_populates="scan_run",
+        cascade="all, delete-orphan",
+        order_by="ScanRunFile.filepath",
+    )
+
     def __repr__(self) -> str:
         return (
-            f"<ScanRun id={self.id!r} source_path={self.source_path!r} "
-            f"files_count={self.files_count!r}>"
+            f"<ScanRun id={self.id!r} name={self.name!r} "
+            f"source_path={self.source_path!r} files_count={self.files_count!r}>"
+        )
+
+
+class ScanRunFile(db.Model):
+    """Stores an eligible audio file discovered during a ScanRun."""
+
+    __tablename__ = "scan_run_files"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    scan_run_id: Mapped[int] = mapped_column(
+        ForeignKey("scan_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    filepath: Mapped[str] = mapped_column(String(1024), nullable=False)
+
+    scan_run: Mapped[ScanRun] = relationship(back_populates="files")
+
+    def __repr__(self) -> str:
+        return (
+            f"<ScanRunFile scan_run_id={self.scan_run_id!r} filename={self.filename!r}>"
         )
 
 
@@ -132,7 +163,13 @@ class ProcessRun(db.Model):
     __tablename__ = "process_runs"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    json_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    scan_run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scan_runs.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    run_name: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    json_path: Mapped[str | None] = mapped_column(
+        String(1024), nullable=True, default=""
+    )
     total_files: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     updated_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -162,8 +199,20 @@ class ProcessRun(db.Model):
         order_by="ProcessRunTrack.track_hash",
     )
 
+    @property
+    def display_label(self) -> str:
+        """Return the human-readable run name, falling back to path or run ID."""
+        if self.run_name:
+            return self.run_name
+        if self.json_path:
+            return self.json_path
+        return f"Run #{self.id}"
+
     def __repr__(self) -> str:
-        return f"<ProcessRun id={self.id!r} json_path={self.json_path!r}>"
+        return (
+            f"<ProcessRun id={self.id!r} run_name={self.run_name!r} "
+            f"json_path={self.json_path!r}>"
+        )
 
 
 class ProcessRunTrack(db.Model):

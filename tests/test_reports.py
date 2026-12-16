@@ -31,10 +31,11 @@ from manage_tracks.models import (
     LookupGenreRule,
     ProcessRun,
     ScanRun,
+    ScanRunFile,
     Track,
     db,
 )
-from manage_tracks.processor import process_json_tracks
+from manage_tracks.processor import process_scan_run
 
 
 def _create_wav(path: Path) -> None:
@@ -130,29 +131,30 @@ def test_grouped_run_report_and_global_cache_across_runs(
     }
     monkeypatch.setattr(TinyTag, "get", lambda p: tags_by_name[Path(p).name])
 
-    run1_json = tmp_path / "run1.json"
-    run1_json.write_text(
-        json.dumps(
-            {
-                "files": [
-                    {"filename": f1.name, "filepath": str(f1)},
-                    {"filename": f2.name, "filepath": str(f2)},
-                    {"filename": f3.name, "filepath": str(f3)},
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    run2_json = tmp_path / "run2.json"
-    run2_json.write_text(
-        json.dumps({"files": [{"filename": f3.name, "filepath": str(f3)}]}),
-        encoding="utf-8",
-    )
-
     with app.app_context():
-        s1 = process_json_tracks(run1_json)
-        s2 = process_json_tracks(run2_json)
+        scan1 = ScanRun(
+            name="Report Run 1",
+            source_path=str(tmp_path),
+            files_count=3,
+        )
+        scan1.files.extend(
+            [
+                ScanRunFile(filename=f1.name, filepath=str(f1)),
+                ScanRunFile(filename=f2.name, filepath=str(f2)),
+                ScanRunFile(filename=f3.name, filepath=str(f3)),
+            ]
+        )
+        scan2 = ScanRun(
+            name="Report Run 2",
+            source_path=str(tmp_path),
+            files_count=1,
+        )
+        scan2.files.append(ScanRunFile(filename=f3.name, filepath=str(f3)))
+        db.session.add_all([scan1, scan2])
+        db.session.commit()
+
+        s1 = process_scan_run(scan1)
+        s2 = process_scan_run(scan2)
         assert s1.run_id is not None
         assert s2.run_id is not None
         run1_id = s1.run_id
@@ -625,15 +627,20 @@ def test_saved_runs_tracks_hashes_and_reprocess_ui(
     )
 
     with app.app_context():
-        db.session.add(
-            ScanRun(
-                source_path=str(tmp_path),
-                output_path=str(json_file.resolve()),
-                files_count=2,
-            )
+        scan = ScanRun(
+            name="Dup Run",
+            source_path=str(tmp_path),
+            files_count=2,
         )
+        scan.files.extend(
+            [
+                ScanRunFile(filename=f1.name, filepath=str(f1)),
+                ScanRunFile(filename=f2.name, filepath=str(f2)),
+            ]
+        )
+        db.session.add(scan)
         db.session.commit()
-        summary = process_json_tracks(json_file)
+        summary = process_scan_run(scan)
         assert summary.run_id is not None
         run_id = summary.run_id
         run = db.session.get(ProcessRun, run_id)
@@ -702,11 +709,20 @@ def test_run_report_top_10_groups_genres_and_release_years(
 
     monkeypatch.setattr(TinyTag, "get", lambda p: tags_by_name[Path(p).name])
 
-    json_file = tmp_path / "top10.json"
-    json_file.write_text(json.dumps({"files": files_payload}), encoding="utf-8")
-
     with app.app_context():
-        summary = process_json_tracks(json_file)
+        top10_scan = ScanRun(
+            name="Top 10 Scan",
+            source_path=str(tmp_path),
+            files_count=len(files_payload),
+        )
+        top10_scan.files.extend(
+            ScanRunFile(filename=item["filename"], filepath=item["filepath"])
+            for item in files_payload
+        )
+        db.session.add(top10_scan)
+        db.session.commit()
+
+        summary = process_scan_run(top10_scan)
         assert summary.run_id is not None
         run_id = summary.run_id
         run = db.session.get(ProcessRun, run_id)
@@ -729,3 +745,34 @@ def test_run_report_top_10_groups_genres_and_release_years(
     assert "Group 00" in frame_body
     assert "Genre 00" in frame_body
     assert "1990" in frame_body
+
+
+def test_delete_run_report_and_rollback(
+    app: Flask, client: FlaskClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """POST /reports/<run_id>/delete removes the run report and handles DB errors."""
+    with app.app_context():
+        run = ProcessRun(run_name="Disposable Run", total_files=1, created_count=1)
+        db.session.add(run)
+        db.session.commit()
+        run_id = run.id
+
+    # Unknown run returns 404
+    assert client.post("/reports/9999/delete").status_code == 404
+
+    # DB error rolls back cleanly
+    def _boom() -> None:
+        raise SQLAlchemyError("delete fail")
+
+    monkeypatch.setattr(db.session, "commit", _boom)
+    err_resp = client.post(f"/reports/{run_id}/delete", follow_redirects=True)
+    assert err_resp.status_code == 200
+    assert "Unable to delete run report" in err_resp.get_data(as_text=True)
+    monkeypatch.undo()
+
+    # Normal delete removes ProcessRun cleanly
+    del_resp = client.post(f"/reports/{run_id}/delete", follow_redirects=True)
+    assert del_resp.status_code == 200
+    assert f"Deleted run report #{run_id}" in del_resp.get_data(as_text=True)
+    with app.app_context():
+        assert db.session.get(ProcessRun, run_id) is None

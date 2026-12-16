@@ -20,7 +20,7 @@
                 <select id="run_id" name="run_id" class="form-select" required>
                   {% for item in run_cards %}
                     <option value="{{ item.run.id }}">
-                      Run #{{ item.run.id }} — {{ item.run.json_path }} ({{ item.track_count }} tracks, {{ item.duplicate_potential }} duplicates)
+                      Run #{{ item.run.id }} — {{ item.run.display_label }} ({{ item.track_count }} tracks, {{ item.duplicate_potential }} duplicates)
                     </option>
                   {% endfor %}
                 </select>
@@ -47,7 +47,7 @@
               <thead>
                 <tr>
                   <th scope="col">Run</th>
-                  <th scope="col">JSON File</th>
+                  <th scope="col">Run Name</th>
                   <th scope="col" class="text-end">Tracks</th>
                   <th scope="col" class="text-end">Duplicates</th>
                   <th scope="col">Status</th>
@@ -58,7 +58,7 @@
                 {% for item in run_cards %}
                   <tr>
                     <td class="fw-semibold">#{{ item.run.id }}</td>
-                    <td class="text-break font-monospace">{{ item.run.json_path }}</td>
+                    <td class="text-break fw-medium">{{ item.run.display_label }}</td>
                     <td class="text-end font-monospace">{{ item.track_count }}</td>
                     <td class="text-end">
                       {% if item.duplicate_potential %}
