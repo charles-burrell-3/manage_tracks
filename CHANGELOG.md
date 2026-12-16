@@ -18,6 +18,8 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.10.0] - 2026-12-16 — "Joy of My Life" (Pre-Release)
+
 ### Changed
 - Task 10: Refactored all application modules (`src/manage_tracks/`) for clean code readability, decomposed single-responsibility helpers, centralized `TypedDict` definitions in `types.py`, and explicit type annotations on standalone variables, function inputs, and outputs.
 

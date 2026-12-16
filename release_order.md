@@ -1,4 +1,3 @@
-Joy of My Life
 Kiwi
 Last
 Mklvfkwr
