@@ -8,35 +8,35 @@ import time
 import uuid
 from collections import defaultdict
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from flask import Flask
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from manage_tracks.genres import export_genre_cache_to_json, sync_artist_genre_cache
-from manage_tracks.metadata import Track as TrackData
+from manage_tracks.metadata import Track as TrackMetadata
 from manage_tracks.metadata import extract_track_metadata, load_json_file_paths
 from manage_tracks.models import ProcessRun, ProcessRunArtist, ProcessRunTrack, db
 from manage_tracks.models import Track as TrackModel
+from manage_tracks.types import ProcessJobSnapshot
 
-DEFAULT_MAX_THREADS = 10
-MAX_THREADS_ENV_VAR = "PROCESS_MAX_THREADS"
+DEFAULT_MAX_THREADS: int = 10
+MAX_THREADS_ENV_VAR: str = "PROCESS_MAX_THREADS"
 
 
 def get_max_threads(default: int = DEFAULT_MAX_THREADS) -> int:
     """Return configured thread count from ``PROCESS_MAX_THREADS`` (default 10)."""
-    raw = os.environ.get(MAX_THREADS_ENV_VAR, "").strip()
-    if not raw:
+    raw_thread_count: str = os.environ.get(MAX_THREADS_ENV_VAR, "").strip()
+    if not raw_thread_count:
         return default
     try:
-        parsed = int(raw)
+        parsed_count: int = int(raw_thread_count)
     except ValueError:
         return default
-    return parsed if parsed >= 1 else default
+    return parsed_count if parsed_count >= 1 else default
 
 
 @dataclass
@@ -58,14 +58,105 @@ class ProcessSummary:
 
 
 ProgressCallback = Callable[[int, int, str, ProcessSummary], None]
+ExtractionResult = tuple[Path, TrackMetadata | None, str | None]
 
 
-def _extract_safe(audio_path: Path) -> tuple[Path, TrackData | None, str | None]:
-    """Extract metadata in a worker thread, returning ``(path, data, error)``."""
+def _extract_track_safely(audio_path: Path) -> ExtractionResult:
+    """Extract metadata in a worker thread, returning ``(path, metadata, error)``."""
     try:
         return audio_path, extract_track_metadata(audio_path), None
-    except ValueError as exc:
-        return audio_path, None, str(exc)
+    except ValueError as error:
+        return audio_path, None, str(error)
+
+
+def _upsert_track_record(track_metadata: TrackMetadata) -> tuple[TrackModel, bool]:
+    """Insert or update a ``Track`` record, returning ``(record, created)``."""
+    existing_record: TrackModel | None = db.session.scalars(
+        select(TrackModel).where(
+            TrackModel.file_location == track_metadata.file_location
+        )
+    ).first()
+
+    if existing_record is not None:
+        existing_record.artist = track_metadata.artist
+        existing_record.album = track_metadata.album or None
+        existing_record.title = track_metadata.title
+        if track_metadata.genre:
+            existing_record.genre = track_metadata.genre
+        existing_record.track_number = track_metadata.track_number
+        existing_record.disc = track_metadata.disc
+        existing_record.extension = track_metadata.extension
+        existing_record.track_hash = track_metadata.track_hash
+        existing_record.bitrate = track_metadata.bitrate
+        existing_record.bitdepth = track_metadata.bitdepth
+        existing_record.samplerate = track_metadata.samplerate
+        existing_record.release_year = track_metadata.release_year
+        return existing_record, False
+
+    new_record: TrackModel = TrackModel(
+        artist=track_metadata.artist,
+        album=track_metadata.album or None,
+        title=track_metadata.title,
+        genre=track_metadata.genre,
+        track_number=track_metadata.track_number,
+        disc=track_metadata.disc,
+        extension=track_metadata.extension,
+        file_location=track_metadata.file_location,
+        track_hash=track_metadata.track_hash,
+        bitrate=track_metadata.bitrate,
+        bitdepth=track_metadata.bitdepth,
+        samplerate=track_metadata.samplerate,
+        release_year=track_metadata.release_year,
+    )
+    db.session.add(new_record)
+    return new_record, True
+
+
+def _build_process_run_record(
+    *,
+    resolved_json_path: str,
+    summary: ProcessSummary,
+    elapsed_seconds: float,
+    artist_track_counts: dict[str, int],
+    artist_albums: dict[str, set[str]],
+    processed_records: list[tuple[TrackMetadata, TrackModel]],
+) -> ProcessRun:
+    """Create a ``ProcessRun`` populated with its grouped artists and tracks."""
+    process_run: ProcessRun = ProcessRun(
+        json_path=resolved_json_path,
+        total_files=summary.total_files,
+        created_count=summary.created_count,
+        updated_count=summary.updated_count,
+        skipped_count=summary.skipped_count,
+        elapsed_seconds=elapsed_seconds,
+    )
+    for artist_name in sorted(artist_track_counts):
+        process_run.artists.append(
+            ProcessRunArtist(
+                artist=artist_name,
+                track_count=artist_track_counts[artist_name],
+                album_count=len(artist_albums.get(artist_name, set())),
+            )
+        )
+    for track_metadata, track_record in processed_records:
+        process_run.tracks.append(
+            ProcessRunTrack(
+                track_id=track_record.id,
+                artist=track_metadata.artist,
+                album=track_metadata.album or None,
+                title=track_metadata.title,
+                disc=track_metadata.disc,
+                track_number=track_metadata.track_number,
+                extension=track_metadata.extension,
+                bitrate=track_metadata.bitrate,
+                bitdepth=track_metadata.bitdepth,
+                samplerate=track_metadata.samplerate,
+                release_year=track_metadata.release_year,
+                file_location=track_metadata.file_location,
+                track_hash=track_metadata.track_hash,
+            )
+        )
+    return process_run
 
 
 def process_json_tracks(
@@ -74,130 +165,86 @@ def process_json_tracks(
     max_workers: int | None = None,
 ) -> ProcessSummary:
     """Read audio paths from ``json_path``, extract metadata in parallel, and save."""
-    resolved_json = str(Path(str(json_path).strip()).expanduser().resolve())
-    file_paths = load_json_file_paths(json_path)
+    resolved_json_path: str = str(Path(str(json_path).strip()).expanduser().resolve())
+    audio_file_paths: list[Path] = load_json_file_paths(json_path)
 
-    total = len(file_paths)
-    summary = ProcessSummary(json_path=resolved_json, total_files=total)
-    started_at = time.monotonic()
+    total_files: int = len(audio_file_paths)
+    summary: ProcessSummary = ProcessSummary(
+        json_path=resolved_json_path, total_files=total_files
+    )
+    started_at: float = time.monotonic()
     artist_track_counts: dict[str, int] = defaultdict(int)
     artist_albums: dict[str, set[str]] = defaultdict(set)
-    processed_records: list[tuple[TrackData, TrackModel]] = []
+    processed_records: list[tuple[TrackMetadata, TrackModel]] = []
 
     if on_progress is not None:
-        on_progress(0, total, "", summary)
+        on_progress(0, total_files, "", summary)
 
-    if total > 0:
-        configured = max_workers if max_workers is not None else get_max_threads()
-        worker_count = max(1, min(configured, total))
+    if total_files > 0:
+        configured_workers: int = (
+            max_workers if max_workers is not None else get_max_threads()
+        )
+        worker_count: int = max(1, min(configured_workers, total_files))
 
         with ThreadPoolExecutor(max_workers=worker_count) as executor:
-            futures = [executor.submit(_extract_safe, path) for path in file_paths]
-            for index, future in enumerate(as_completed(futures), start=1):
-                audio_path, track_data, error = future.result()
-                current_name = audio_path.name
-                if error is not None or track_data is None:
+            futures: list[Future[ExtractionResult]] = [
+                executor.submit(_extract_track_safely, audio_path)
+                for audio_path in audio_file_paths
+            ]
+            for completed_index, future in enumerate(as_completed(futures), start=1):
+                audio_path: Path
+                track_metadata: TrackMetadata | None
+                error_message: str | None
+                audio_path, track_metadata, error_message = future.result()
+                current_filename: str = audio_path.name
+
+                if error_message is not None or track_metadata is None:
                     summary.skipped_count += 1
-                    summary.errors.append(error or f"Failed to read {audio_path}")
+                    summary.errors.append(
+                        error_message or f"Failed to read {audio_path}"
+                    )
                     if on_progress is not None:
-                        on_progress(index, total, current_name, summary)
+                        on_progress(
+                            completed_index, total_files, current_filename, summary
+                        )
                     continue
 
-                artist_track_counts[track_data.artist] += 1
-                if track_data.album:
-                    artist_albums[track_data.artist].add(track_data.album)
+                artist_track_counts[track_metadata.artist] += 1
+                if track_metadata.album:
+                    artist_albums[track_metadata.artist].add(track_metadata.album)
 
-                existing = db.session.scalars(
-                    select(TrackModel).where(
-                        TrackModel.file_location == track_data.file_location
-                    )
-                ).first()
-
-                if existing is not None:
-                    existing.artist = track_data.artist
-                    existing.album = track_data.album or None
-                    existing.title = track_data.title
-                    if track_data.genre:
-                        existing.genre = track_data.genre
-                    existing.track_number = track_data.track_number
-                    existing.disc = track_data.disc
-                    existing.extension = track_data.extension
-                    existing.track_hash = track_data.track_hash
-                    existing.bitrate = track_data.bitrate
-                    existing.bitdepth = track_data.bitdepth
-                    existing.samplerate = track_data.samplerate
-                    existing.release_year = track_data.release_year
-                    processed_records.append((track_data, existing))
-                    summary.updated_count += 1
-                else:
-                    record = TrackModel(
-                        artist=track_data.artist,
-                        album=track_data.album or None,
-                        title=track_data.title,
-                        genre=track_data.genre,
-                        track_number=track_data.track_number,
-                        disc=track_data.disc,
-                        extension=track_data.extension,
-                        file_location=track_data.file_location,
-                        track_hash=track_data.track_hash,
-                        bitrate=track_data.bitrate,
-                        bitdepth=track_data.bitdepth,
-                        samplerate=track_data.samplerate,
-                        release_year=track_data.release_year,
-                    )
-                    db.session.add(record)
-                    processed_records.append((track_data, record))
+                track_record: TrackModel
+                was_created: bool
+                track_record, was_created = _upsert_track_record(track_metadata)
+                processed_records.append((track_metadata, track_record))
+                if was_created:
                     summary.created_count += 1
+                else:
+                    summary.updated_count += 1
 
                 if on_progress is not None:
-                    on_progress(index, total, current_name, summary)
+                    on_progress(completed_index, total_files, current_filename, summary)
 
     db.session.flush()
 
-    elapsed = round(max(0.0, time.monotonic() - started_at), 2)
-    run = ProcessRun(
-        json_path=resolved_json,
-        total_files=total,
-        created_count=summary.created_count,
-        updated_count=summary.updated_count,
-        skipped_count=summary.skipped_count,
-        elapsed_seconds=elapsed,
+    elapsed_seconds: float = round(max(0.0, time.monotonic() - started_at), 2)
+    process_run: ProcessRun = _build_process_run_record(
+        resolved_json_path=resolved_json_path,
+        summary=summary,
+        elapsed_seconds=elapsed_seconds,
+        artist_track_counts=artist_track_counts,
+        artist_albums=artist_albums,
+        processed_records=processed_records,
     )
-    for artist in sorted(artist_track_counts):
-        run.artists.append(
-            ProcessRunArtist(
-                artist=artist,
-                track_count=artist_track_counts[artist],
-                album_count=len(artist_albums.get(artist, set())),
-            )
-        )
-    for track_data, record in processed_records:
-        run.tracks.append(
-            ProcessRunTrack(
-                track_id=record.id,
-                artist=track_data.artist,
-                album=track_data.album or None,
-                title=track_data.title,
-                disc=track_data.disc,
-                track_number=track_data.track_number,
-                extension=track_data.extension,
-                bitrate=track_data.bitrate,
-                bitdepth=track_data.bitdepth,
-                samplerate=track_data.samplerate,
-                release_year=track_data.release_year,
-                file_location=track_data.file_location,
-                track_hash=track_data.track_hash,
-            )
-        )
-    db.session.add(run)
+    db.session.add(process_run)
 
     try:
         db.session.commit()
-    except SQLAlchemyError as exc:
+    except SQLAlchemyError as error:
         db.session.rollback()
-        raise ValueError(f"Database error while saving tracks: {exc}") from exc
+        raise ValueError(f"Database error while saving tracks: {error}") from error
 
-    summary.run_id = run.id
+    summary.run_id = process_run.id
     sync_artist_genre_cache()
     export_genre_cache_to_json()
     return summary
@@ -205,13 +252,17 @@ def process_json_tracks(
 
 def latest_runs_by_json_path() -> dict[str, ProcessRun]:
     """Return the most recent saved ``ProcessRun`` keyed by resolved ``json_path``."""
-    runs = db.session.scalars(
-        select(ProcessRun).order_by(ProcessRun.created_at.desc(), ProcessRun.id.desc())
-    ).all()
-    latest: dict[str, ProcessRun] = {}
-    for run in runs:
-        latest.setdefault(run.json_path, run)
-    return latest
+    saved_runs: list[ProcessRun] = list(
+        db.session.scalars(
+            select(ProcessRun).order_by(
+                ProcessRun.created_at.desc(), ProcessRun.id.desc()
+            )
+        ).all()
+    )
+    latest_by_path: dict[str, ProcessRun] = {}
+    for process_run in saved_runs:
+        latest_by_path.setdefault(process_run.json_path, process_run)
+    return latest_by_path
 
 
 @dataclass
@@ -236,8 +287,10 @@ class ProcessJob:
     @property
     def elapsed_seconds(self) -> float:
         """Return elapsed processing time in seconds."""
-        end = self.finished_at if self.finished_at is not None else time.monotonic()
-        return round(max(0.0, end - self.started_at), 2)
+        end_timestamp: float = (
+            self.finished_at if self.finished_at is not None else time.monotonic()
+        )
+        return round(max(0.0, end_timestamp - self.started_at), 2)
 
     @property
     def percent(self) -> int:
@@ -253,7 +306,7 @@ class ProcessJob:
         """Total tracks successfully created or updated."""
         return self.created_count + self.updated_count
 
-    def to_dict(self) -> dict[str, Any]:
+    def to_dict(self) -> ProcessJobSnapshot:
         """Serialize job progress for JSON API responses."""
         return {
             "job_id": self.job_id,
@@ -278,7 +331,7 @@ class ProcessJobManager:
     """Thread-safe registry for background JSON track-processing jobs."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._lock: threading.Lock = threading.Lock()
         self._jobs: dict[str, ProcessJob] = {}
         self._active_by_path: dict[str, str] = {}
 
@@ -287,10 +340,10 @@ class ProcessJobManager:
         with self._lock:
             return set(self._active_by_path.keys())
 
-    def get_job(self, job_id: str) -> dict[str, Any] | None:
+    def get_job(self, job_id: str) -> ProcessJobSnapshot | None:
         """Return a thread-safe snapshot of a job by ID, or None if unknown."""
         with self._lock:
-            job = self._jobs.get(job_id)
+            job: ProcessJob | None = self._jobs.get(job_id)
             return job.to_dict() if job is not None else None
 
     def clear(self) -> None:
@@ -301,43 +354,48 @@ class ProcessJobManager:
 
     def start_job(
         self, app: Flask, json_path: str | Path, *, run_async: bool = True
-    ) -> dict[str, Any]:
+    ) -> ProcessJobSnapshot:
         """Start processing ``json_path`` in the background and return its snapshot."""
-        file_paths = load_json_file_paths(json_path)
-        resolved_json = str(Path(str(json_path).strip()).expanduser().resolve())
+        audio_paths: list[Path] = load_json_file_paths(json_path)
+        resolved_json_path: str = str(
+            Path(str(json_path).strip()).expanduser().resolve()
+        )
 
         with self._lock:
-            existing_id = self._active_by_path.get(resolved_json)
-            if existing_id is not None and existing_id in self._jobs:
-                return self._jobs[existing_id].to_dict()
+            existing_job_id: str | None = self._active_by_path.get(resolved_json_path)
+            if existing_job_id is not None and existing_job_id in self._jobs:
+                return self._jobs[existing_job_id].to_dict()
 
-            job_id = uuid.uuid4().hex
-            job = ProcessJob(
+            job_id: str = uuid.uuid4().hex
+            job: ProcessJob = ProcessJob(
                 job_id=job_id,
-                json_path=resolved_json,
-                total_files=len(file_paths),
+                json_path=resolved_json_path,
+                total_files=len(audio_paths),
             )
             self._jobs[job_id] = job
-            self._active_by_path[resolved_json] = job_id
-            snapshot = job.to_dict()
+            self._active_by_path[resolved_json_path] = job_id
+            initial_snapshot: ProcessJobSnapshot = job.to_dict()
 
-        def _on_progress(
-            processed: int, total: int, current_file: str, summary: ProcessSummary
+        def _update_progress(
+            processed_files: int,
+            total_files: int,
+            current_filename: str,
+            summary: ProcessSummary,
         ) -> None:
             with self._lock:
-                job.processed_files = processed
-                job.total_files = total
-                job.current_file = current_file
+                job.processed_files = processed_files
+                job.total_files = total_files
+                job.current_file = current_filename
                 job.created_count = summary.created_count
                 job.updated_count = summary.updated_count
                 job.skipped_count = summary.skipped_count
                 job.errors = list(summary.errors)
 
-        def _worker() -> None:
+        def _run_worker() -> None:
             try:
                 with app.app_context():
-                    summary = process_json_tracks(
-                        resolved_json, on_progress=_on_progress
+                    summary: ProcessSummary = process_json_tracks(
+                        resolved_json_path, on_progress=_update_progress
                     )
                 with self._lock:
                     job.processed_files = summary.total_files
@@ -349,24 +407,26 @@ class ProcessJobManager:
                     job.run_id = summary.run_id
                     job.current_file = ""
                     job.status = "completed"
-            except Exception as exc:
+            except Exception as error:
                 with self._lock:
                     job.status = "failed"
-                    job.error_message = str(exc)
+                    job.error_message = str(error)
             finally:
                 with self._lock:
                     job.finished_at = time.monotonic()
-                    if self._active_by_path.get(resolved_json) == job_id:
-                        del self._active_by_path[resolved_json]
+                    if self._active_by_path.get(resolved_json_path) == job_id:
+                        del self._active_by_path[resolved_json_path]
 
         if run_async:
-            thread = threading.Thread(target=_worker, daemon=True)
-            thread.start()
-            return snapshot
+            worker_thread: threading.Thread = threading.Thread(
+                target=_run_worker, daemon=True
+            )
+            worker_thread.start()
+            return initial_snapshot
 
-        _worker()
+        _run_worker()
         with self._lock:
             return job.to_dict()
 
 
-job_manager = ProcessJobManager()
+job_manager: ProcessJobManager = ProcessJobManager()

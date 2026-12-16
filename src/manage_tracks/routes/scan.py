@@ -17,139 +17,30 @@ from manage_tracks.scanner import (
     list_directories,
     scan_and_export,
 )
+from manage_tracks.types import AudioFileRecord, DirectoryListing
 
-scan_bp = Blueprint("scan", __name__)
+scan_blueprint: Blueprint = Blueprint("scan", __name__)
 
-DEFAULT_OUTPUT_FILENAME = "tracks_tree.json"
+DEFAULT_OUTPUT_FILENAME: str = "tracks_tree.json"
 
 
 def _recent_scans(limit: int = 10) -> list[ScanRun]:
     """Return the most recent scan runs stored in SQLAlchemy."""
-    stmt = (
+    select_statement = (
         select(ScanRun)
         .order_by(ScanRun.created_at.desc(), ScanRun.id.desc())
         .limit(limit)
     )
-    return list(db.session.scalars(stmt).all())
+    return list(db.session.scalars(select_statement).all())
 
 
-@scan_bp.route("/api/browse", methods=["GET"])
-def browse_directories() -> Response | tuple[Response, int]:
-    """Return subdirectories for the in-web Bootstrap directory picker."""
-    target_path = request.args.get("path", "").strip() or None
-    include_hidden = request.args.get("show_hidden", "").lower() in {"1", "true", "yes"}
-    try:
-        listing = list_directories(target_path, include_hidden=include_hidden)
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
-    return jsonify(listing)
-
-
-@scan_bp.route("/api/browse/mkdir", methods=["POST"])
-def create_browse_directory() -> tuple[Response, int]:
-    """Create a new folder inside the currently browsed directory."""
-    payload = request.get_json(silent=True) or {}
-    parent_path = str(payload.get("parent_path", "")).strip()
-    folder_name = str(payload.get("folder_name", "")).strip()
-    try:
-        created = create_directory(parent_path, folder_name)
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
-    return jsonify({"created_path": str(created), "name": created.name}), 201
-
-
-@scan_bp.route("/", methods=["GET", "POST"])
-def scan_files() -> str | tuple[str, int]:
-    """Prompt for source directory, destination directory, and JSON filename."""
-    form_data: dict[str, str] = {"output_filename": DEFAULT_OUTPUT_FILENAME}
-    errors: dict[str, str] = {}
-    scan_result: dict[str, str | int] | None = None
-
-    if request.method == "POST":
-        form_data = request.form.to_dict()
-        source_path = form_data.get("source_path", "").strip()
-        dest_dir = form_data.get("dest_dir", "").strip()
-        output_filename = form_data.get("output_filename", "").strip()
-
-        if not source_path:
-            errors["source_path"] = "Please choose a source directory."
-        if not dest_dir:
-            errors["dest_dir"] = "Please choose a destination directory."
-        if not output_filename:
-            errors["output_filename"] = "Please enter a JSON filename."
-
-        if errors:
-            return (
-                render_template(
-                    "scan/index.html",
-                    form_data=form_data,
-                    errors=errors,
-                    scan_result=None,
-                    recent_scans=_recent_scans(),
-                ),
-                400,
-            )
-
-        try:
-            output_path = build_output_path(dest_dir, output_filename)
-        except ValueError as exc:
-            message = str(exc)
-            if "Filename" in message or "filename" in message:
-                errors["output_filename"] = message
-            else:
-                errors["dest_dir"] = message
-            return (
-                render_template(
-                    "scan/index.html",
-                    form_data=form_data,
-                    errors=errors,
-                    scan_result=None,
-                    recent_scans=_recent_scans(),
-                ),
-                400,
-            )
-
-        try:
-            files, saved_path = scan_and_export(source_path, output_path)
-        except ValueError as exc:
-            message = str(exc)
-            if "write output" in message or "Output" in message:
-                errors["dest_dir"] = message
-            else:
-                errors["source_path"] = message
-            return (
-                render_template(
-                    "scan/index.html",
-                    form_data=form_data,
-                    errors=errors,
-                    scan_result=None,
-                    recent_scans=_recent_scans(),
-                ),
-                400,
-            )
-
-        resolved_source = str(Path(source_path).expanduser().resolve())
-        run = ScanRun(
-            source_path=resolved_source,
-            output_path=str(saved_path),
-            files_count=len(files),
-        )
-        try:
-            db.session.add(run)
-            db.session.commit()
-        except SQLAlchemyError:
-            db.session.rollback()
-            flash(
-                "Files were exported, but scan history could not be saved.",
-                "warning",
-            )
-
-        scan_result = {
-            "files_count": len(files),
-            "source_path": resolved_source,
-            "output_path": str(saved_path),
-        }
-
+def _render_scan_page(
+    *,
+    form_data: dict[str, str],
+    errors: dict[str, str],
+    scan_result: dict[str, str | int] | None,
+) -> str:
+    """Render the Task 01 scan page with recent scans and active job state."""
     return render_template(
         "scan/index.html",
         form_data=form_data,
@@ -161,12 +52,132 @@ def scan_files() -> str | tuple[str, int]:
     )
 
 
-@scan_bp.route("/scans/<int:scan_id>/delete", methods=["POST"])
+@scan_blueprint.route("/api/browse", methods=["GET"])
+def browse_directories() -> Response | tuple[Response, int]:
+    """Return subdirectories for the in-web Bootstrap directory picker."""
+    target_path: str | None = request.args.get("path", "").strip() or None
+    include_hidden: bool = request.args.get("show_hidden", "").lower() in {
+        "1",
+        "true",
+        "yes",
+    }
+    try:
+        directory_listing: DirectoryListing = list_directories(
+            target_path, include_hidden=include_hidden
+        )
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    return jsonify(directory_listing)
+
+
+@scan_blueprint.route("/api/browse/mkdir", methods=["POST"])
+def create_browse_directory() -> tuple[Response, int]:
+    """Create a new folder inside the currently browsed directory."""
+    request_payload: dict[str, object] = request.get_json(silent=True) or {}
+    parent_path: str = str(request_payload.get("parent_path", "")).strip()
+    folder_name: str = str(request_payload.get("folder_name", "")).strip()
+    try:
+        created_directory: Path = create_directory(parent_path, folder_name)
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+    return (
+        jsonify(
+            {"created_path": str(created_directory), "name": created_directory.name}
+        ),
+        201,
+    )
+
+
+@scan_blueprint.route("/", methods=["GET", "POST"])
+def scan_files() -> str | tuple[str, int]:
+    """Prompt for source directory, destination directory, and JSON filename."""
+    form_data: dict[str, str] = {"output_filename": DEFAULT_OUTPUT_FILENAME}
+    errors: dict[str, str] = {}
+    scan_result: dict[str, str | int] | None = None
+
+    if request.method == "POST":
+        form_data = request.form.to_dict()
+        source_path: str = form_data.get("source_path", "").strip()
+        destination_directory: str = form_data.get("dest_dir", "").strip()
+        output_filename: str = form_data.get("output_filename", "").strip()
+
+        if not source_path:
+            errors["source_path"] = "Please choose a source directory."
+        if not destination_directory:
+            errors["dest_dir"] = "Please choose a destination directory."
+        if not output_filename:
+            errors["output_filename"] = "Please enter a JSON filename."
+
+        if errors:
+            return (
+                _render_scan_page(form_data=form_data, errors=errors, scan_result=None),
+                400,
+            )
+
+        output_path: Path
+        try:
+            output_path = build_output_path(destination_directory, output_filename)
+        except ValueError as error:
+            error_message: str = str(error)
+            if "Filename" in error_message or "filename" in error_message:
+                errors["output_filename"] = error_message
+            else:
+                errors["dest_dir"] = error_message
+            return (
+                _render_scan_page(form_data=form_data, errors=errors, scan_result=None),
+                400,
+            )
+
+        discovered_files: list[AudioFileRecord]
+        saved_json_path: Path
+        try:
+            discovered_files, saved_json_path = scan_and_export(
+                source_path, output_path
+            )
+        except ValueError as error:
+            scan_error_message: str = str(error)
+            if "write output" in scan_error_message or "Output" in scan_error_message:
+                errors["dest_dir"] = scan_error_message
+            else:
+                errors["source_path"] = scan_error_message
+            return (
+                _render_scan_page(form_data=form_data, errors=errors, scan_result=None),
+                400,
+            )
+
+        resolved_source_path: str = str(Path(source_path).expanduser().resolve())
+        scan_record: ScanRun = ScanRun(
+            source_path=resolved_source_path,
+            output_path=str(saved_json_path),
+            files_count=len(discovered_files),
+        )
+        try:
+            db.session.add(scan_record)
+            db.session.commit()
+        except SQLAlchemyError:
+            db.session.rollback()
+            flash(
+                "Files were exported, but scan history could not be saved.",
+                "warning",
+            )
+
+        scan_result = {
+            "files_count": len(discovered_files),
+            "source_path": resolved_source_path,
+            "output_path": str(saved_json_path),
+        }
+
+    return _render_scan_page(
+        form_data=form_data, errors=errors, scan_result=scan_result
+    )
+
+
+@scan_blueprint.route("/scans/<int:scan_id>/delete", methods=["POST"])
 def delete_scan(scan_id: int) -> Response:
     """Delete a recorded scan run from history."""
-    run = db.get_or_404(ScanRun, scan_id)
+    scan_record: ScanRun = db.get_or_404(ScanRun, scan_id)
     try:
-        db.session.delete(run)
+        db.session.delete(scan_record)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
