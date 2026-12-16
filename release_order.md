@@ -1,4 +1,3 @@
-Kiwi
 Last
 Mklvfkwr
 N.W.O.

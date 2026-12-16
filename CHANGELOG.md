@@ -18,6 +18,8 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.11.0] - 2026-12-16 — "Kiwi" (Pre-Release)
+
 ### Changed
 - Added option to delete existing run reports (`POST /reports/<run_id>/delete`) with Bootstrap confirmation modals on `/reports/` and `/reports/<run_id>`.
 - Task 11: Initial directory scan runs and processed track outputs are now stored exclusively in SQLAlchemy (`ScanRun` with unique `name`, `ScanRunFile`, `Track`, `ProcessRun`, `ProcessRunArtist`, and `ProcessRunTrack`) with all JSON file-tree export/import processing paths removed, live (`/api/scans/check-name`) and server-side duplicate run-name alerts, and DB-backed track processing (`process_scan_run()`).
