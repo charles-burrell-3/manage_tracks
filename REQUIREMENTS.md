@@ -163,3 +163,18 @@ After presenting the Copy Plan Report, allow the user to execute the planned dir
 - **Persistence & Status Feedback**:
   - Record `ProcessRun.directories_created_at` in SQLAlchemy when executed.
   - Display execution feedback (created vs already-existing folder counts), show a **Directory Plan Executed** banner in the report iframe, and mark runs with a **Folders Created** badge on `/copy/`.
+
+
+# Task 10
+
+## Overview
+Refactor the codebase to adhere to clean code standards with human-readable function, parameter, and attribute names, decomposed single-responsibility helpers, and explicit type annotations on standalone variables, function inputs, and function outputs.
+
+## Requirements
+- **Shared Explicit Types**:
+  - Centralize structured `TypedDict` definitions in `src/manage_tracks/types.py` (replacing untyped `dict[str, Any]` / `dict[str, object]` payloads across services and routes).
+- **Clean Code & Human-Readable Naming**:
+  - Use clear, descriptive names for functions, parameters, and local variables throughout `src/manage_tracks/`.
+  - Extract cohesive helper functions (`_resolve_existing_directory`, `_validate_single_path_name`, `_upsert_track_record`, `_build_process_run_record`, `_build_top_groups`, `_build_top_genres`, `_build_top_release_years`, and route render helpers) to eliminate duplication.
+- **Explicit Type Annotations**:
+  - Annotate standalone local variables, function parameters, and return types across all application modules while keeping 100% test compatibility and >= 80% coverage.

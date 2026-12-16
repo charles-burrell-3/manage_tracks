@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import random
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
 
 from manage_tracks.metadata import _EXTENSION_PRECEDENCES
 from manage_tracks.models import ProcessRun, ProcessRunTrack, Track, db
+from manage_tracks.types import DeduplicationGroup, DeduplicationReportData
 
 REASON_LABELS: dict[str, str] = {
     "unique": "Single Entry",
@@ -22,13 +23,15 @@ REASON_LABELS: dict[str, str] = {
     "duplicate": "Duplicate",
 }
 
+RubricScorer = Callable[[ProcessRunTrack], int | float]
+
 
 def extension_precedence_for(extension: str | None) -> int:
     """Return the precedence score for an audio extension (higher is better)."""
     if not extension:
         return -1
-    clean = extension.lstrip(".").lower()
-    return _EXTENSION_PRECEDENCES.get(clean, -1)
+    normalized_extension: str = extension.lstrip(".").lower()
+    return _EXTENSION_PRECEDENCES.get(normalized_extension, -1)
 
 
 def select_golden_track(
@@ -50,104 +53,124 @@ def select_golden_track(
     if len(candidates) == 1:
         return candidates[0], "unique"
 
-    rubric = (
-        ("extension_precedence", lambda t: extension_precedence_for(t.extension)),
-        ("samplerate", lambda t: int(t.samplerate or 0)),
-        ("bitrate", lambda t: float(t.bitrate or 0.0)),
-        ("bitdepth", lambda t: int(t.bitdepth or 0)),
+    rubric_steps: tuple[tuple[str, RubricScorer], ...] = (
+        (
+            "extension_precedence",
+            lambda candidate: extension_precedence_for(candidate.extension),
+        ),
+        ("samplerate", lambda candidate: int(candidate.samplerate or 0)),
+        ("bitrate", lambda candidate: float(candidate.bitrate or 0.0)),
+        ("bitdepth", lambda candidate: int(candidate.bitdepth or 0)),
     )
 
-    remaining = list(candidates)
-    for reason, key_fn in rubric:
-        best_val = max(key_fn(item) for item in remaining)
-        remaining = [item for item in remaining if key_fn(item) == best_val]
-        if len(remaining) == 1:
-            return remaining[0], reason
+    remaining_candidates: list[ProcessRunTrack] = list(candidates)
+    for reason_code, score_function in rubric_steps:
+        highest_score: int | float = max(
+            score_function(candidate) for candidate in remaining_candidates
+        )
+        remaining_candidates = [
+            candidate
+            for candidate in remaining_candidates
+            if score_function(candidate) == highest_score
+        ]
+        if len(remaining_candidates) == 1:
+            return remaining_candidates[0], reason_code
 
-    chooser = rng if rng is not None else random
-    return chooser.choice(remaining), "random"
+    random_chooser = rng if rng is not None else random
+    selected_candidate: ProcessRunTrack = random_chooser.choice(remaining_candidates)
+    return selected_candidate, "random"
 
 
 def deduplicate_run(
     run: ProcessRun,
     *,
     rng: random.Random | None = None,
-) -> dict[str, Any]:
+) -> DeduplicationReportData:
     """Group all tracks in ``run`` by hash, mark golden tracks in DB, return report."""
-    grouped: dict[str, list[ProcessRunTrack]] = defaultdict(list)
+    tracks_by_hash: dict[str, list[ProcessRunTrack]] = defaultdict(list)
     for run_track in run.tracks:
-        grouped[run_track.track_hash].append(run_track)
+        tracks_by_hash[run_track.track_hash].append(run_track)
 
-    for _track_hash, candidates in grouped.items():
-        winner, reason = select_golden_track(candidates, rng=rng)
-        for item in candidates:
-            is_winner = item is winner
-            item.is_golden = is_winner
-            item.golden_reason = reason if is_winner else "duplicate"
+    for candidates in tracks_by_hash.values():
+        golden_track: ProcessRunTrack
+        winning_reason: str
+        golden_track, winning_reason = select_golden_track(candidates, rng=rng)
 
-            if item.track_id is not None:
-                db_track = db.session.get(Track, item.track_id)
-                if db_track is not None:
-                    db_track.is_golden = is_winner
+        for candidate in candidates:
+            is_winner: bool = candidate is golden_track
+            candidate.is_golden = is_winner
+            candidate.golden_reason = winning_reason if is_winner else "duplicate"
+
+            if candidate.track_id is not None:
+                linked_track: Track | None = db.session.get(Track, candidate.track_id)
+                if linked_track is not None:
+                    linked_track.is_golden = is_winner
 
     run.deduplicated_at = datetime.now(UTC)
 
     try:
         db.session.commit()
-    except SQLAlchemyError as exc:
+    except SQLAlchemyError as error:
         db.session.rollback()
-        raise ValueError(f"Database error during deduplication: {exc}") from exc
+        raise ValueError(f"Database error during deduplication: {error}") from error
 
     return build_dedup_report(run)
 
 
-def build_dedup_report(run: ProcessRun) -> dict[str, Any]:
+def build_dedup_report(run: ProcessRun) -> DeduplicationReportData:
     """Build the deduplication report summary for a processed run."""
-    grouped: dict[str, list[ProcessRunTrack]] = defaultdict(list)
+    tracks_by_hash: dict[str, list[ProcessRunTrack]] = defaultdict(list)
     for run_track in run.tracks:
-        grouped[run_track.track_hash].append(run_track)
+        tracks_by_hash[run_track.track_hash].append(run_track)
 
-    groups: list[dict[str, Any]] = []
-    golden_count = 0
-    duplicate_count = 0
-    clash_group_count = 0
+    report_groups: list[DeduplicationGroup] = []
+    golden_count: int = 0
+    duplicate_count: int = 0
+    clash_group_count: int = 0
 
-    for track_hash, items in sorted(grouped.items()):
-        sorted_items = sorted(items, key=lambda t: (not t.is_golden, t.file_location))
-        is_clash = len(sorted_items) > 1
+    for track_hash, group_tracks in sorted(tracks_by_hash.items()):
+        ordered_tracks: list[ProcessRunTrack] = sorted(
+            group_tracks,
+            key=lambda track_item: (not track_item.is_golden, track_item.file_location),
+        )
+        is_clash: bool = len(ordered_tracks) > 1
         if is_clash:
             clash_group_count += 1
 
-        winner = next((t for t in sorted_items if t.is_golden), None)
-        reason_code = (winner.golden_reason if winner else None) or (
+        golden_track: ProcessRunTrack | None = next(
+            (track_item for track_item in ordered_tracks if track_item.is_golden),
+            None,
+        )
+        reason_code: str = (golden_track.golden_reason if golden_track else None) or (
             "unique" if not is_clash else ""
         )
 
-        for item in sorted_items:
-            if item.is_golden:
+        for track_item in ordered_tracks:
+            if track_item.is_golden:
                 golden_count += 1
             elif run.deduplicated_at is not None:
                 duplicate_count += 1
 
-        groups.append(
+        report_groups.append(
             {
                 "track_hash": track_hash,
-                "tracks": sorted_items,
-                "golden_track": winner,
+                "tracks": ordered_tracks,
+                "golden_track": golden_track,
                 "is_clash": is_clash,
                 "reason_code": reason_code,
                 "reason_label": REASON_LABELS.get(reason_code, "Pending"),
             }
         )
 
-    # Show clash groups first so users can immediately inspect resolved duplicates
-    groups.sort(key=lambda g: (not g["is_clash"], g["track_hash"].lower()))
+    report_groups.sort(
+        key=lambda group: (not group["is_clash"], group["track_hash"].lower())
+    )
 
     return {
         "run": run,
-        "groups": groups,
+        "groups": report_groups,
         "total_tracks": len(run.tracks),
-        "unique_hash_count": len(groups),
+        "unique_hash_count": len(report_groups),
         "golden_count": golden_count,
         "duplicate_count": duplicate_count,
         "clash_group_count": clash_group_count,

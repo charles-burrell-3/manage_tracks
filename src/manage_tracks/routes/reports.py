@@ -1,4 +1,4 @@
-"""Web routes for Task 03: processed-run artist reports and global genre cache."""
+"""Web routes for Task 03 & 07: processed-run artist reports and global genre cache."""
 
 from __future__ import annotations
 
@@ -18,9 +18,15 @@ from manage_tracks.genres import (
     set_artist_genre,
     sync_artist_genre_cache,
 )
-from manage_tracks.models import ArtistGenre, ProcessRun, db
+from manage_tracks.models import ArtistGenre, LookupGenreRule, ProcessRun, db
+from manage_tracks.types import (
+    GenreLookupStatistics,
+    RunArtistRow,
+    RunReportData,
+    RunTrackRow,
+)
 
-reports_bp = Blueprint("reports", __name__, url_prefix="/reports")
+reports_blueprint: Blueprint = Blueprint("reports", __name__, url_prefix="/reports")
 
 
 def _safe_next_url(next_url: str | None, fallback: str) -> str:
@@ -30,35 +36,39 @@ def _safe_next_url(next_url: str | None, fallback: str) -> str:
     return fallback
 
 
-@reports_bp.route("/")
+@reports_blueprint.route("/")
 def list_reports() -> str:
     """List all processed runs with artist and unknown-genre counts."""
-    cache = sync_artist_genre_cache()
-    runs = db.session.scalars(
-        select(ProcessRun).order_by(ProcessRun.created_at.desc(), ProcessRun.id.desc())
-    ).all()
+    cache_by_artist: dict[str, ArtistGenre] = sync_artist_genre_cache()
+    select_statement = select(ProcessRun).order_by(
+        ProcessRun.created_at.desc(), ProcessRun.id.desc()
+    )
+    process_runs: list[ProcessRun] = list(db.session.scalars(select_statement).all())
 
-    run_summaries = []
-    for run in runs:
-        unknown_in_run = sum(
+    run_summaries: list[dict[str, object]] = []
+    for process_run in process_runs:
+        unknown_in_run: int = sum(
             1
-            for item in run.artists
+            for artist_summary in process_run.artists
             if (
-                cache.get(item.artist) is None
-                or cache[item.artist].genre.strip().lower() == UNKNOWN_GENRE
+                cache_by_artist.get(artist_summary.artist) is None
+                or cache_by_artist[artist_summary.artist].genre.strip().lower()
+                == UNKNOWN_GENRE
             )
         )
         run_summaries.append(
             {
-                "run": run,
-                "artist_count": len(run.artists),
+                "run": process_run,
+                "artist_count": len(process_run.artists),
                 "unknown_count": unknown_in_run,
             }
         )
 
-    total_cached = len(cache)
-    total_unknown = sum(
-        1 for entry in cache.values() if entry.genre.strip().lower() == UNKNOWN_GENRE
+    total_cached: int = len(cache_by_artist)
+    total_unknown: int = sum(
+        1
+        for entry in cache_by_artist.values()
+        if entry.genre.strip().lower() == UNKNOWN_GENRE
     )
 
     return render_template(
@@ -71,83 +81,98 @@ def list_reports() -> str:
 
 def _render_run_report(run_id: int, template_name: str) -> str:
     """Shared helper to render either the outer report page or its iframe content."""
-    run = db.get_or_404(ProcessRun, run_id)
-    report = build_run_report(run)
-    filter_mode = request.args.get("filter", "all").strip().lower()
+    process_run: ProcessRun = db.get_or_404(ProcessRun, run_id)
+    report: RunReportData = build_run_report(process_run)
+    filter_mode: str = request.args.get("filter", "all").strip().lower()
 
-    artists = report["artists"]
-    tracks = report["tracks"]
+    filtered_artists: list[RunArtistRow] = report["artists"]
+    filtered_tracks: list[RunTrackRow] = report["tracks"]
     if filter_mode == "unknown":
-        artists = [row for row in artists if row["is_unknown"]]
-        allowed = {row["artist"] for row in artists}
-        tracks = [t for t in tracks if t["artist"] in allowed]
+        filtered_artists = [row for row in filtered_artists if row["is_unknown"]]
+        allowed_artists: set[str] = {row["artist"] for row in filtered_artists}
+        filtered_tracks = [
+            track_row
+            for track_row in filtered_tracks
+            if track_row["artist"] in allowed_artists
+        ]
     elif filter_mode == "lookup":
-        artists = [row for row in artists if row["is_lookup_eligible"]]
-        allowed = {row["artist"] for row in artists}
-        tracks = [t for t in tracks if t["artist"] in allowed]
+        filtered_artists = [
+            row for row in filtered_artists if row["is_lookup_eligible"]
+        ]
+        allowed_artists = {row["artist"] for row in filtered_artists}
+        filtered_tracks = [
+            track_row
+            for track_row in filtered_tracks
+            if track_row["artist"] in allowed_artists
+        ]
 
     return render_template(
         template_name,
         report=report,
-        artists=artists,
-        tracks=tracks,
+        artists=filtered_artists,
+        tracks=filtered_tracks,
         filter_mode=filter_mode,
         existing_genres=get_existing_genres(),
         lookup_rules=list_lookup_genre_rules(),
     )
 
 
-@reports_bp.route("/<int:run_id>")
+@reports_blueprint.route("/<int:run_id>")
 def run_report(run_id: int) -> str:
     """Display the outer Run Report page hosting the report in an iframe."""
     return _render_run_report(run_id, "reports/detail.html")
 
 
-@reports_bp.route("/<int:run_id>/frame")
+@reports_blueprint.route("/<int:run_id>/frame")
 def run_report_frame(run_id: int) -> str:
     """Render the compact, scrollable Run Report inside an iframe."""
     return _render_run_report(run_id, "reports/detail_frame.html")
 
 
-@reports_bp.route("/genres")
+@reports_blueprint.route("/genres")
 def genre_cache() -> str:
     """Display the global artist genre cache shared across all runs."""
     sync_artist_genre_cache()
-    filter_mode = request.args.get("filter", "all").strip().lower()
-    entries = db.session.scalars(
-        select(ArtistGenre).order_by(ArtistGenre.artist.asc())
-    ).all()
-    lookup_rules = list_lookup_genre_rules()
-    rule_names = {r.genre_name.strip().lower() for r in lookup_rules}
-
-    unknown_count = sum(
-        1 for entry in entries if entry.genre.strip().lower() == UNKNOWN_GENRE
+    filter_mode: str = request.args.get("filter", "all").strip().lower()
+    cached_entries: list[ArtistGenre] = list(
+        db.session.scalars(select(ArtistGenre).order_by(ArtistGenre.artist.asc())).all()
     )
-    lookup_eligible_count = sum(
+    lookup_rules: list[LookupGenreRule] = list_lookup_genre_rules()
+    flagged_genre_names: set[str] = {
+        rule.genre_name.strip().lower() for rule in lookup_rules
+    }
+
+    unknown_count: int = sum(
+        1 for entry in cached_entries if entry.genre.strip().lower() == UNKNOWN_GENRE
+    )
+    lookup_eligible_count: int = sum(
         1
-        for entry in entries
+        for entry in cached_entries
         if entry.genre.strip().lower() == UNKNOWN_GENRE
-        or entry.genre.strip().lower() in rule_names
+        or entry.genre.strip().lower() in flagged_genre_names
     )
 
+    displayed_entries: list[ArtistGenre]
     if filter_mode == "unknown":
-        displayed = [
-            entry for entry in entries if entry.genre.strip().lower() == UNKNOWN_GENRE
+        displayed_entries = [
+            entry
+            for entry in cached_entries
+            if entry.genre.strip().lower() == UNKNOWN_GENRE
         ]
     elif filter_mode == "lookup":
-        displayed = [
+        displayed_entries = [
             entry
-            for entry in entries
+            for entry in cached_entries
             if entry.genre.strip().lower() == UNKNOWN_GENRE
-            or entry.genre.strip().lower() in rule_names
+            or entry.genre.strip().lower() in flagged_genre_names
         ]
     else:
-        displayed = list(entries)
+        displayed_entries = list(cached_entries)
 
     return render_template(
         "reports/genres.html",
-        entries=displayed,
-        total_count=len(entries),
+        entries=displayed_entries,
+        total_count=len(cached_entries),
         unknown_count=unknown_count,
         lookup_eligible_count=lookup_eligible_count,
         filter_mode=filter_mode,
@@ -156,159 +181,171 @@ def genre_cache() -> str:
     )
 
 
-@reports_bp.route("/genres/suggestions", methods=["GET"])
+@reports_blueprint.route("/genres/suggestions", methods=["GET"])
 def genre_suggestions() -> Response:
     """Return distinct known genres as JSON for autocomplete consumers."""
-    return jsonify({"genres": get_existing_genres()})
+    suggestions: list[str] = get_existing_genres()
+    return jsonify({"genres": suggestions})
 
 
-@reports_bp.route("/genres/sync", methods=["POST"])
+@reports_blueprint.route("/genres/sync", methods=["POST"])
 def sync_genres() -> Response:
     """Refresh the global artist genre cache from all tracks in the database."""
     try:
-        cache = sync_artist_genre_cache()
-    except ValueError as exc:
-        flash(str(exc), "danger")
+        cache_by_artist: dict[str, ArtistGenre] = sync_artist_genre_cache()
+    except ValueError as error:
+        flash(str(error), "danger")
     else:
-        flash(f"Global genre cache synced ({len(cache)} artists).", "success")
+        flash(f"Global genre cache synced ({len(cache_by_artist)} artists).", "success")
     return redirect(url_for("reports.genre_cache"))
 
 
-@reports_bp.route("/genres/update", methods=["POST"])
+@reports_blueprint.route("/genres/update", methods=["POST"])
 def update_artist_genre() -> Response:
     """Save a user-provided or edited genre for a single artist in the global cache."""
-    artist = request.form.get("artist", "").strip()
-    genre = request.form.get("genre", "").strip()
-    next_url = _safe_next_url(
+    artist_name: str = request.form.get("artist", "").strip()
+    genre_name: str = request.form.get("genre", "").strip()
+    next_url: str = _safe_next_url(
         request.form.get("next", "").strip(), url_for("reports.genre_cache")
     )
 
     try:
-        entry = set_artist_genre(artist, genre)
-    except ValueError as exc:
-        flash(str(exc), "danger")
+        updated_entry: ArtistGenre = set_artist_genre(artist_name, genre_name)
+    except ValueError as error:
+        flash(str(error), "danger")
     else:
         flash(
-            f'Updated global genre for "{entry.artist}" to "{entry.genre}".',
+            f'Updated global genre for "{updated_entry.artist}" '
+            f'to "{updated_entry.genre}".',
             "success",
         )
 
     return redirect(next_url)
 
 
-@reports_bp.route("/genres/bulk-update", methods=["POST"])
+@reports_blueprint.route("/genres/bulk-update", methods=["POST"])
 def bulk_update_artist_genres() -> Response:
     """Apply mass genre edits (changed rows or selected artists) to the global cache."""
-    action = request.form.get("action", "save_all").strip()
-    next_url = _safe_next_url(
+    action: str = request.form.get("action", "save_all").strip()
+    next_url: str = _safe_next_url(
         request.form.get("next", "").strip(), url_for("reports.genre_cache")
     )
 
-    updates: list[tuple[str, str]] = []
+    pending_updates: list[tuple[str, str]] = []
     if action == "apply_selected":
-        selected_artists = [
-            a.strip() for a in request.form.getlist("selected_artists") if a.strip()
+        selected_artists: list[str] = [
+            artist_name.strip()
+            for artist_name in request.form.getlist("selected_artists")
+            if artist_name.strip()
         ]
-        bulk_genre = request.form.get("bulk_genre", "").strip()
+        bulk_genre: str = request.form.get("bulk_genre", "").strip()
         if not selected_artists:
             flash("Select at least one artist to apply a genre.", "warning")
             return redirect(next_url)
         if not bulk_genre:
             flash("Enter a genre to apply to the selected artists.", "warning")
             return redirect(next_url)
-        updates = [(artist, bulk_genre) for artist in selected_artists]
+        pending_updates = [
+            (artist_name, bulk_genre) for artist_name in selected_artists
+        ]
     else:
-        artists = request.form.getlist("artists")
-        original_genres = request.form.getlist("original_genres")
-        genres = request.form.getlist("genres")
-        for artist, orig, new_genre in zip(
-            artists, original_genres, genres, strict=False
+        artist_names: list[str] = request.form.getlist("artists")
+        original_genres: list[str] = request.form.getlist("original_genres")
+        submitted_genres: list[str] = request.form.getlist("genres")
+        for artist_name, original_genre, new_genre in zip(
+            artist_names, original_genres, submitted_genres, strict=False
         ):
-            clean_artist = artist.strip()
-            clean_orig = orig.strip()
-            clean_new = new_genre.strip()
-            if clean_artist and clean_new and clean_new != clean_orig:
-                updates.append((clean_artist, clean_new))
+            cleaned_artist: str = artist_name.strip()
+            cleaned_original: str = original_genre.strip()
+            cleaned_new: str = new_genre.strip()
+            if cleaned_artist and cleaned_new and cleaned_new != cleaned_original:
+                pending_updates.append((cleaned_artist, cleaned_new))
 
-    if not updates:
+    if not pending_updates:
         flash("No genre changes detected.", "info")
         return redirect(next_url)
 
     try:
-        count = bulk_set_artist_genres(updates)
-    except ValueError as exc:
-        flash(str(exc), "danger")
+        updated_count: int = bulk_set_artist_genres(pending_updates)
+    except ValueError as error:
+        flash(str(error), "danger")
     else:
-        noun = "artist" if count == 1 else "artists"
-        flash(f"Updated global genres for {count} {noun}.", "success")
+        noun: str = "artist" if updated_count == 1 else "artists"
+        flash(f"Updated global genres for {updated_count} {noun}.", "success")
 
     return redirect(next_url)
 
 
-@reports_bp.route("/genres/lookup", methods=["POST"])
+@reports_blueprint.route("/genres/lookup", methods=["POST"])
 def auto_lookup_genres() -> Response:
     """Run best-effort genre lookup for unknown or user-listed genre artists."""
-    run_id_raw = request.form.get("run_id", "").strip()
-    next_url = _safe_next_url(
+    run_id_raw: str = request.form.get("run_id", "").strip()
+    next_url: str = _safe_next_url(
         request.form.get("next", "").strip(), url_for("reports.genre_cache")
     )
 
-    artist_names: set[str] | None = None
+    scoped_artist_names: set[str] | None = None
     if run_id_raw:
+        run_id: int
         try:
             run_id = int(run_id_raw)
         except ValueError:
             flash("Invalid run ID for genre lookup.", "danger")
             return redirect(next_url)
-        run = db.session.get(ProcessRun, run_id)
-        if run is None:
+        process_run: ProcessRun | None = db.session.get(ProcessRun, run_id)
+        if process_run is None:
             flash("Processed run not found.", "danger")
             return redirect(next_url)
-        artist_names = {item.artist for item in run.artists}
+        scoped_artist_names = {
+            artist_summary.artist for artist_summary in process_run.artists
+        }
 
     try:
-        stats = resolve_missing_or_listed_genres(artist_names=artist_names)
-    except ValueError as exc:
-        flash(str(exc), "danger")
+        lookup_stats: GenreLookupStatistics = resolve_missing_or_listed_genres(
+            artist_names=scoped_artist_names
+        )
+    except ValueError as error:
+        flash(str(error), "danger")
     else:
-        if stats["attempted"] == 0:
+        if lookup_stats["attempted"] == 0:
             flash("No unknown or auto-lookup genres needed resolution.", "info")
         else:
             flash(
-                f"Auto-lookup finished: resolved {stats['resolved']} of "
-                f"{stats['attempted']} artists ({stats['unresolved']} unchanged).",
-                "success" if stats["resolved"] > 0 else "warning",
+                f"Auto-lookup finished: resolved {lookup_stats['resolved']} of "
+                f"{lookup_stats['attempted']} artists "
+                f"({lookup_stats['unresolved']} unchanged).",
+                "success" if lookup_stats["resolved"] > 0 else "warning",
             )
 
     return redirect(next_url)
 
 
-@reports_bp.route("/genres/lookup-rules", methods=["POST"])
+@reports_blueprint.route("/genres/lookup-rules", methods=["POST"])
 def create_lookup_rule() -> Response:
     """Add a genre name to the user-provided auto-lookup list."""
-    genre_name = request.form.get("genre_name", "").strip()
-    next_url = _safe_next_url(
+    genre_name: str = request.form.get("genre_name", "").strip()
+    next_url: str = _safe_next_url(
         request.form.get("next", "").strip(), url_for("reports.genre_cache")
     )
     try:
-        rule = add_lookup_genre_rule(genre_name)
-    except ValueError as exc:
-        flash(str(exc), "danger")
+        created_rule: LookupGenreRule = add_lookup_genre_rule(genre_name)
+    except ValueError as error:
+        flash(str(error), "danger")
     else:
-        flash(f'Added "{rule.genre_name}" to auto-lookup genres.', "success")
+        flash(f'Added "{created_rule.genre_name}" to auto-lookup genres.', "success")
     return redirect(next_url)
 
 
-@reports_bp.route("/genres/lookup-rules/<int:rule_id>/delete", methods=["POST"])
+@reports_blueprint.route("/genres/lookup-rules/<int:rule_id>/delete", methods=["POST"])
 def remove_lookup_rule(rule_id: int) -> Response:
     """Remove a genre name from the user-provided auto-lookup list."""
-    next_url = _safe_next_url(
+    next_url: str = _safe_next_url(
         request.form.get("next", "").strip(), url_for("reports.genre_cache")
     )
     try:
         delete_lookup_genre_rule(rule_id)
-    except ValueError as exc:
-        flash(str(exc), "danger")
+    except ValueError as error:
+        flash(str(error), "danger")
     else:
         flash("Removed genre from auto-lookup list.", "info")
     return redirect(next_url)

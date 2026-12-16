@@ -10,20 +10,20 @@ from werkzeug.wrappers.response import Response
 from manage_tracks.genres import get_existing_genres
 from manage_tracks.models import Track, db
 
-tracks_bp = Blueprint("tracks", __name__)
+tracks_blueprint: Blueprint = Blueprint("tracks", __name__)
 
 
 def _parse_track_form(
     form_data: dict[str, str],
 ) -> tuple[dict[str, str | int | None], dict[str, str]]:
     """Validate and normalize submitted track form fields."""
-    title = form_data.get("title", "").strip()
-    artist = form_data.get("artist", "").strip()
-    album = form_data.get("album", "").strip() or None
-    genre = form_data.get("genre", "").strip() or None
-    duration_raw = form_data.get("duration_seconds", "").strip()
-    file_location = form_data.get("file_location", "").strip() or None
-    notes = form_data.get("notes", "").strip() or None
+    title: str = form_data.get("title", "").strip()
+    artist: str = form_data.get("artist", "").strip()
+    album: str | None = form_data.get("album", "").strip() or None
+    genre: str | None = form_data.get("genre", "").strip() or None
+    duration_raw: str = form_data.get("duration_seconds", "").strip()
+    file_location: str | None = form_data.get("file_location", "").strip() or None
+    notes: str | None = form_data.get("notes", "").strip() or None
 
     errors: dict[str, str] = {}
     if not title:
@@ -40,7 +40,7 @@ def _parse_track_form(
         except ValueError:
             errors["duration_seconds"] = "Duration must be a whole number of seconds."
 
-    cleaned: dict[str, str | int | None] = {
+    cleaned_fields: dict[str, str | int | None] = {
         "title": title,
         "artist": artist,
         "album": album,
@@ -49,122 +49,138 @@ def _parse_track_form(
         "file_location": file_location,
         "notes": notes,
     }
-    return cleaned, errors
+    return cleaned_fields, errors
 
 
-@tracks_bp.route("/tracks")
+def _render_track_form(
+    *,
+    mode: str,
+    form_data: dict[str, str],
+    errors: dict[str, str],
+    track: Track | None = None,
+) -> str:
+    """Render the shared track create/edit form with existing genre autocomplete."""
+    return render_template(
+        "tracks/form.html",
+        mode=mode,
+        track=track,
+        form_data=form_data,
+        errors=errors,
+        existing_genres=get_existing_genres(),
+    )
+
+
+@tracks_blueprint.route("/tracks")
 def list_tracks() -> str:
     """Display all tracks with optional search filtering."""
-    query_text = request.args.get("q", "").strip()
-    stmt = select(Track).order_by(Track.updated_at.desc(), Track.id.desc())
+    search_query: str = request.args.get("q", "").strip()
+    select_statement = select(Track).order_by(Track.updated_at.desc(), Track.id.desc())
 
-    if query_text:
-        pattern = f"%{query_text}%"
-        stmt = stmt.where(
+    if search_query:
+        like_pattern: str = f"%{search_query}%"
+        select_statement = select_statement.where(
             or_(
-                Track.title.ilike(pattern),
-                Track.artist.ilike(pattern),
-                Track.album.ilike(pattern),
-                Track.genre.ilike(pattern),
-                Track.file_location.ilike(pattern),
+                Track.title.ilike(like_pattern),
+                Track.artist.ilike(like_pattern),
+                Track.album.ilike(like_pattern),
+                Track.genre.ilike(like_pattern),
+                Track.file_location.ilike(like_pattern),
             )
         )
 
-    tracks = db.session.scalars(stmt).all()
-    return render_template("tracks/list.html", tracks=tracks, query_text=query_text)
+    matched_tracks: list[Track] = list(db.session.scalars(select_statement).all())
+    return render_template(
+        "tracks/list.html", tracks=matched_tracks, query_text=search_query
+    )
 
 
-@tracks_bp.route("/tracks/new", methods=["GET", "POST"])
-def create_track() -> str | Response:
+@tracks_blueprint.route("/tracks/new", methods=["GET", "POST"])
+def create_track() -> str | tuple[str, int] | Response:
     """Create a new track."""
     if request.method == "POST":
-        form_values = request.form.to_dict()
-        cleaned, errors = _parse_track_form(form_values)
+        form_values: dict[str, str] = request.form.to_dict()
+        cleaned_fields: dict[str, str | int | None]
+        errors: dict[str, str]
+        cleaned_fields, errors = _parse_track_form(form_values)
         if errors:
             return (
-                render_template(
-                    "tracks/form.html",
-                    mode="create",
-                    form_data=form_values,
-                    errors=errors,
-                    existing_genres=get_existing_genres(),
-                ),
+                _render_track_form(mode="create", form_data=form_values, errors=errors),
                 400,
             )
 
-        track = Track(**cleaned)
+        new_track: Track = Track(**cleaned_fields)
         try:
-            db.session.add(track)
+            db.session.add(new_track)
             db.session.commit()
         except SQLAlchemyError:
             db.session.rollback()
             flash("Unable to save track due to a database error.", "danger")
             return (
-                render_template(
-                    "tracks/form.html",
-                    mode="create",
-                    form_data=form_values,
-                    errors={},
-                    existing_genres=get_existing_genres(),
-                ),
+                _render_track_form(mode="create", form_data=form_values, errors={}),
                 500,
             )
 
-        flash(f'Track "{track.title}" created successfully.', "success")
+        flash(f'Track "{new_track.title}" created successfully.', "success")
         return redirect(url_for("tracks.list_tracks"))
 
-    return render_template(
-        "tracks/form.html",
-        mode="create",
-        form_data={},
-        errors={},
-        existing_genres=get_existing_genres(),
-    )
+    return _render_track_form(mode="create", form_data={}, errors={})
 
 
-@tracks_bp.route("/tracks/<int:track_id>")
+@tracks_blueprint.route("/tracks/<int:track_id>")
 def detail_track(track_id: int) -> str:
     """Display details for a single track."""
-    track = db.get_or_404(Track, track_id)
-    return render_template("tracks/detail.html", track=track)
+    track_record: Track = db.get_or_404(Track, track_id)
+    return render_template("tracks/detail.html", track=track_record)
 
 
-@tracks_bp.route("/tracks/<int:track_id>/edit", methods=["GET", "POST"])
-def edit_track(track_id: int) -> str | Response:
+@tracks_blueprint.route("/tracks/<int:track_id>/edit", methods=["GET", "POST"])
+def edit_track(track_id: int) -> str | tuple[str, int] | Response:
     """Edit an existing track."""
-    track = db.get_or_404(Track, track_id)
+    track_record: Track = db.get_or_404(Track, track_id)
 
     if request.method == "POST":
-        form_values = request.form.to_dict()
-        cleaned, errors = _parse_track_form(form_values)
+        form_values: dict[str, str] = request.form.to_dict()
+        cleaned_fields: dict[str, str | int | None]
+        errors: dict[str, str]
+        cleaned_fields, errors = _parse_track_form(form_values)
         if errors:
             return (
-                render_template(
-                    "tracks/form.html",
+                _render_track_form(
                     mode="edit",
-                    track=track,
+                    track=track_record,
                     form_data=form_values,
                     errors=errors,
-                    existing_genres=get_existing_genres(),
                 ),
                 400,
             )
 
-        track.title = str(cleaned["title"])
-        track.artist = str(cleaned["artist"])
-        track.album = cleaned["album"] if isinstance(cleaned["album"], str) else None
-        track.genre = cleaned["genre"] if isinstance(cleaned["genre"], str) else None
-        track.duration_seconds = (
-            cleaned["duration_seconds"]
-            if isinstance(cleaned["duration_seconds"], int)
+        track_record.title = str(cleaned_fields["title"])
+        track_record.artist = str(cleaned_fields["artist"])
+        track_record.album = (
+            cleaned_fields["album"]
+            if isinstance(cleaned_fields["album"], str)
             else None
         )
-        track.file_location = (
-            cleaned["file_location"]
-            if isinstance(cleaned["file_location"], str)
+        track_record.genre = (
+            cleaned_fields["genre"]
+            if isinstance(cleaned_fields["genre"], str)
             else None
         )
-        track.notes = cleaned["notes"] if isinstance(cleaned["notes"], str) else None
+        track_record.duration_seconds = (
+            cleaned_fields["duration_seconds"]
+            if isinstance(cleaned_fields["duration_seconds"], int)
+            else None
+        )
+        track_record.file_location = (
+            cleaned_fields["file_location"]
+            if isinstance(cleaned_fields["file_location"], str)
+            else None
+        )
+        track_record.notes = (
+            cleaned_fields["notes"]
+            if isinstance(cleaned_fields["notes"], str)
+            else None
+        )
 
         try:
             db.session.commit()
@@ -172,53 +188,51 @@ def edit_track(track_id: int) -> str | Response:
             db.session.rollback()
             flash("Unable to update track due to a database error.", "danger")
             return (
-                render_template(
-                    "tracks/form.html",
+                _render_track_form(
                     mode="edit",
-                    track=track,
+                    track=track_record,
                     form_data=form_values,
                     errors={},
-                    existing_genres=get_existing_genres(),
                 ),
                 500,
             )
 
-        flash(f'Track "{track.title}" updated successfully.', "success")
-        return redirect(url_for("tracks.detail_track", track_id=track.id))
+        flash(f'Track "{track_record.title}" updated successfully.', "success")
+        return redirect(url_for("tracks.detail_track", track_id=track_record.id))
 
-    form_values = {
-        "title": track.title,
-        "artist": track.artist,
-        "album": track.album or "",
-        "genre": track.genre or "",
+    initial_form_values: dict[str, str] = {
+        "title": track_record.title,
+        "artist": track_record.artist,
+        "album": track_record.album or "",
+        "genre": track_record.genre or "",
         "duration_seconds": (
-            "" if track.duration_seconds is None else str(track.duration_seconds)
+            ""
+            if track_record.duration_seconds is None
+            else str(track_record.duration_seconds)
         ),
-        "file_location": track.file_location or "",
-        "notes": track.notes or "",
+        "file_location": track_record.file_location or "",
+        "notes": track_record.notes or "",
     }
-    return render_template(
-        "tracks/form.html",
+    return _render_track_form(
         mode="edit",
-        track=track,
-        form_data=form_values,
+        track=track_record,
+        form_data=initial_form_values,
         errors={},
-        existing_genres=get_existing_genres(),
     )
 
 
-@tracks_bp.route("/tracks/<int:track_id>/delete", methods=["POST"])
+@tracks_blueprint.route("/tracks/<int:track_id>/delete", methods=["POST"])
 def delete_track(track_id: int) -> Response:
     """Delete a track."""
-    track = db.get_or_404(Track, track_id)
-    title = track.title
+    track_record: Track = db.get_or_404(Track, track_id)
+    track_title: str = track_record.title
     try:
-        db.session.delete(track)
+        db.session.delete(track_record)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
         flash("Unable to delete track due to a database error.", "danger")
         return redirect(url_for("tracks.detail_track", track_id=track_id))
 
-    flash(f'Track "{title}" deleted.', "warning")
+    flash(f'Track "{track_title}" deleted.', "warning")
     return redirect(url_for("tracks.list_tracks"))

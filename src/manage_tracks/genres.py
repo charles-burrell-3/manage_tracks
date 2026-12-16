@@ -1,4 +1,4 @@
-"""Global artist genre cache, best-effort genre lookup, and Task 03 run reports."""
+"""Global artist genre cache, best-effort genre lookup, and Task 03/07 run reports."""
 
 from __future__ import annotations
 
@@ -16,101 +16,119 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from manage_tracks.models import ArtistGenre, LookupGenreRule, ProcessRun, Track, db
+from manage_tracks.types import (
+    GenreLookupStatistics,
+    RunArtistRow,
+    RunReportData,
+    RunTrackRow,
+    TopGenreEntry,
+    TopGroupEntry,
+    TopReleaseYearEntry,
+)
 
-UNKNOWN_GENRE = "unknown"
-_USER_AGENT = "ManageTracks/0.3 (+https://github.com/charles-burrell-3/manage_tracks)"
-_LOOKUP_TIMEOUT_SECONDS = 5.0
+UNKNOWN_GENRE: str = "unknown"
+_USER_AGENT: str = "companyB/0.9 (+https://github.com/charles-burrell-3/manage_tracks)"
+_LOOKUP_TIMEOUT_SECONDS: float = 5.0
+
+
+def _is_unknown(genre: str | None) -> bool:
+    """Return True when a genre value is missing or explicitly 'unknown'."""
+    return not genre or genre.strip().lower() == UNKNOWN_GENRE
 
 
 def get_genre_cache_file_path() -> Path:
     """Return the configured path to the external JSON genre cache file."""
-    configured = current_app.config.get("GENRE_CACHE_FILE")
-    if configured:
-        return Path(str(configured)).expanduser()
+    configured_path: object = current_app.config.get("GENRE_CACHE_FILE")
+    if configured_path:
+        return Path(str(configured_path)).expanduser()
     return Path(current_app.instance_path) / "genre_cache.json"
 
 
 def export_genre_cache_to_json(cache_path: str | Path | None = None) -> Path:
     """Write the current DB ``ArtistGenre`` table to the external JSON cache file."""
-    target = (
+    target_path: Path = (
         Path(cache_path).expanduser()
         if cache_path is not None
         else get_genre_cache_file_path()
     )
-    entries = db.session.scalars(
-        select(ArtistGenre).order_by(ArtistGenre.artist.asc())
-    ).all()
-    payload = {
-        "genres": {
-            entry.artist: {"genre": entry.genre, "source": entry.source}
-            for entry in entries
-        }
+    cached_entries: list[ArtistGenre] = list(
+        db.session.scalars(select(ArtistGenre).order_by(ArtistGenre.artist.asc())).all()
+    )
+    serialized_genres: dict[str, dict[str, str]] = {
+        entry.artist: {"genre": entry.genre, "source": entry.source}
+        for entry in cached_entries
     }
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    return target.resolve()
+    payload: dict[str, dict[str, dict[str, str]]] = {"genres": serialized_genres}
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    return target_path.resolve()
 
 
 def import_genre_cache_from_json(cache_path: str | Path | None = None) -> int:
     """Load artist genres from the external JSON cache file into the DB."""
-    target = (
+    source_path: Path = (
         Path(cache_path).expanduser()
         if cache_path is not None
         else get_genre_cache_file_path()
     )
-    if not target.exists() or not target.is_file():
+    if not source_path.exists() or not source_path.is_file():
         return 0
 
+    raw_payload: Any
     try:
-        raw = json.loads(target.read_text(encoding="utf-8"))
+        raw_payload = json.loads(source_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return 0
 
-    if not isinstance(raw, dict):
+    if not isinstance(raw_payload, dict):
         return 0
 
-    genres_map = raw.get("genres", raw)
-    if not isinstance(genres_map, dict):
+    genres_mapping: Any = raw_payload.get("genres", raw_payload)
+    if not isinstance(genres_mapping, dict):
         return 0
 
-    existing = {
+    existing_by_artist: dict[str, ArtistGenre] = {
         row.artist: row for row in db.session.scalars(select(ArtistGenre)).all()
     }
-    imported = 0
+    imported_count: int = 0
 
-    for artist_raw, value in genres_map.items():
-        artist = str(artist_raw).strip()
-        if not artist:
+    for raw_artist, raw_entry in genres_mapping.items():
+        artist_name: str = str(raw_artist).strip()
+        if not artist_name:
             continue
 
-        if isinstance(value, dict):
-            genre_val = str(value.get("genre", "")).strip() or UNKNOWN_GENRE
-            source_val = str(value.get("source", "cache")).strip() or "cache"
-        elif isinstance(value, str):
-            genre_val = value.strip() or UNKNOWN_GENRE
-            source_val = "cache"
+        genre_value: str
+        source_value: str
+        if isinstance(raw_entry, dict):
+            genre_value = str(raw_entry.get("genre", "")).strip() or UNKNOWN_GENRE
+            source_value = str(raw_entry.get("source", "cache")).strip() or "cache"
+        elif isinstance(raw_entry, str):
+            genre_value = raw_entry.strip() or UNKNOWN_GENRE
+            source_value = "cache"
         else:
             continue
 
-        entry = existing.get(artist)
-        if entry is None:
-            new_entry = ArtistGenre(artist=artist, genre=genre_val, source=source_val)
+        existing_entry: ArtistGenre | None = existing_by_artist.get(artist_name)
+        if existing_entry is None:
+            new_entry: ArtistGenre = ArtistGenre(
+                artist=artist_name, genre=genre_value, source=source_value
+            )
             db.session.add(new_entry)
-            existing[artist] = new_entry
-            imported += 1
-        elif _is_unknown(entry.genre) and not _is_unknown(genre_val):
-            entry.genre = genre_val
-            entry.source = source_val
-            imported += 1
+            existing_by_artist[artist_name] = new_entry
+            imported_count += 1
+        elif _is_unknown(existing_entry.genre) and not _is_unknown(genre_value):
+            existing_entry.genre = genre_value
+            existing_entry.source = source_value
+            imported_count += 1
 
-    if imported > 0:
+    if imported_count > 0:
         try:
             db.session.commit()
         except SQLAlchemyError:
             db.session.rollback()
             return 0
 
-    return imported
+    return imported_count
 
 
 def init_genre_cache_file() -> Path:
@@ -119,140 +137,156 @@ def init_genre_cache_file() -> Path:
     If the JSON file does not exist, create it from the DB. If it already exists,
     hydrate the DB from it (so a fresh DB inherits cached genres) and sync back.
     """
-    target = get_genre_cache_file_path()
-    if target.exists() and target.is_file():
-        import_genre_cache_from_json(target)
+    cache_file_path: Path = get_genre_cache_file_path()
+    if cache_file_path.exists() and cache_file_path.is_file():
+        import_genre_cache_from_json(cache_file_path)
         sync_artist_genre_cache()
-        return export_genre_cache_to_json(target)
+        return export_genre_cache_to_json(cache_file_path)
     sync_artist_genre_cache()
-    return export_genre_cache_to_json(target)
-
-
-def _is_unknown(genre: str | None) -> bool:
-    """Return True when a genre value is missing or explicitly 'unknown'."""
-    return not genre or genre.strip().lower() == UNKNOWN_GENRE
+    return export_genre_cache_to_json(cache_file_path)
 
 
 def get_existing_genres() -> list[str]:
     """Return sorted distinct known genres from the global cache and tracks table."""
-    seen: dict[str, str] = {}
+    known_genres_by_key: dict[str, str] = {}
 
-    for genre in db.session.scalars(select(ArtistGenre.genre)).all():
-        if not _is_unknown(genre):
-            clean = genre.strip()
-            seen.setdefault(clean.lower(), clean)
+    cached_genres: list[str] = list(db.session.scalars(select(ArtistGenre.genre)).all())
+    for genre_value in cached_genres:
+        if not _is_unknown(genre_value):
+            cleaned_genre: str = genre_value.strip()
+            known_genres_by_key.setdefault(cleaned_genre.lower(), cleaned_genre)
 
-    for genre in db.session.scalars(select(Track.genre)).all():
-        if not _is_unknown(genre):
-            assert genre is not None
-            clean = genre.strip()
-            seen.setdefault(clean.lower(), clean)
+    track_genres: list[str | None] = list(db.session.scalars(select(Track.genre)).all())
+    for track_genre in track_genres:
+        if not _is_unknown(track_genre):
+            assert track_genre is not None
+            cleaned_genre = track_genre.strip()
+            known_genres_by_key.setdefault(cleaned_genre.lower(), cleaned_genre)
 
-    return sorted(seen.values(), key=str.lower)
+    return sorted(known_genres_by_key.values(), key=str.lower)
 
 
 def list_lookup_genre_rules() -> list[LookupGenreRule]:
     """Return all user-configured genre names that trigger auto-lookup."""
-    stmt = select(LookupGenreRule).order_by(LookupGenreRule.genre_name.asc())
-    return list(db.session.scalars(stmt).all())
+    select_statement = select(LookupGenreRule).order_by(
+        LookupGenreRule.genre_name.asc()
+    )
+    return list(db.session.scalars(select_statement).all())
 
 
 def add_lookup_genre_rule(genre_name: str) -> LookupGenreRule:
     """Add a genre name to the user-configured auto-lookup list."""
-    clean = genre_name.strip()
-    if not clean:
+    cleaned_name: str = genre_name.strip()
+    if not cleaned_name:
         raise ValueError("Genre name is required.")
 
-    existing = db.session.scalars(select(LookupGenreRule)).all()
-    for rule in existing:
-        if rule.genre_name.lower() == clean.lower():
-            return rule
+    existing_rules: list[LookupGenreRule] = list(
+        db.session.scalars(select(LookupGenreRule)).all()
+    )
+    for existing_rule in existing_rules:
+        if existing_rule.genre_name.lower() == cleaned_name.lower():
+            return existing_rule
 
-    rule = LookupGenreRule(genre_name=clean)
-    db.session.add(rule)
+    new_rule: LookupGenreRule = LookupGenreRule(genre_name=cleaned_name)
+    db.session.add(new_rule)
     try:
         db.session.commit()
-    except SQLAlchemyError as exc:
+    except SQLAlchemyError as error:
         db.session.rollback()
-        raise ValueError(f"Unable to save lookup genre rule: {exc}") from exc
-    return rule
+        raise ValueError(f"Unable to save lookup genre rule: {error}") from error
+    return new_rule
 
 
 def delete_lookup_genre_rule(rule_id: int) -> None:
     """Remove a user-configured auto-lookup genre rule."""
-    rule = db.get_or_404(LookupGenreRule, rule_id)
+    rule: LookupGenreRule = db.get_or_404(LookupGenreRule, rule_id)
     try:
         db.session.delete(rule)
         db.session.commit()
-    except SQLAlchemyError as exc:
+    except SQLAlchemyError as error:
         db.session.rollback()
-        raise ValueError(f"Unable to delete lookup genre rule: {exc}") from exc
+        raise ValueError(f"Unable to delete lookup genre rule: {error}") from error
 
 
 def _fetch_json(url: str, timeout: float = _LOOKUP_TIMEOUT_SECONDS) -> Any:
     """Perform a polite HTTP GET request and parse JSON."""
-    req = urllib.request.Request(
+    request_object: urllib.request.Request = urllib.request.Request(
         url,
         headers={"User-Agent": _USER_AGENT, "Accept": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310
-        return json.loads(resp.read().decode("utf-8"))
+    with urllib.request.urlopen(request_object, timeout=timeout) as response:  # noqa: S310
+        return json.loads(response.read().decode("utf-8"))
 
 
 def _lookup_itunes_genre(artist: str) -> str | None:
     """Query the public iTunes Search API for an artist's primary genre."""
-    encoded = urllib.parse.quote(artist)
-    url = f"https://itunes.apple.com/search?term={encoded}&entity=musicArtist&limit=1"
+    encoded_artist: str = urllib.parse.quote(artist)
+    request_url: str = (
+        f"https://itunes.apple.com/search?term={encoded_artist}"
+        "&entity=musicArtist&limit=1"
+    )
+    response_data: Any
     try:
-        data = _fetch_json(url)
+        response_data = _fetch_json(request_url)
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return None
 
-    results = data.get("results") if isinstance(data, dict) else None
+    results: Any = (
+        response_data.get("results") if isinstance(response_data, dict) else None
+    )
     if not isinstance(results, list) or not results:
         return None
-    primary = results[0].get("primaryGenreName")
-    if isinstance(primary, str) and not _is_unknown(primary):
-        return primary.strip()
+    primary_genre: Any = results[0].get("primaryGenreName")
+    if isinstance(primary_genre, str) and not _is_unknown(primary_genre):
+        return primary_genre.strip()
     return None
 
 
 def _lookup_musicbrainz_genre(artist: str) -> str | None:
     """Query the public MusicBrainz API for an artist's highest-voted tag."""
-    query = urllib.parse.quote(f'artist:"{artist}"')
-    url = f"https://musicbrainz.org/ws/2/artist/?query={query}&fmt=json&limit=1"
+    encoded_query: str = urllib.parse.quote(f'artist:"{artist}"')
+    request_url: str = (
+        f"https://musicbrainz.org/ws/2/artist/?query={encoded_query}&fmt=json&limit=1"
+    )
+    response_data: Any
     try:
-        data = _fetch_json(url)
+        response_data = _fetch_json(request_url)
     except (urllib.error.URLError, TimeoutError, ValueError, OSError):
         return None
 
-    artists = data.get("artists") if isinstance(data, dict) else None
-    if not isinstance(artists, list) or not artists:
+    matched_artists: Any = (
+        response_data.get("artists") if isinstance(response_data, dict) else None
+    )
+    if not isinstance(matched_artists, list) or not matched_artists:
         return None
-    tags = artists[0].get("tags")
-    if not isinstance(tags, list) or not tags:
+    artist_tags: Any = matched_artists[0].get("tags")
+    if not isinstance(artist_tags, list) or not artist_tags:
         return None
 
-    valid_tags = [
-        t
-        for t in tags
-        if isinstance(t, dict)
-        and isinstance(t.get("name"), str)
-        and not _is_unknown(t.get("name"))
+    valid_tags: list[dict[str, Any]] = [
+        tag_entry
+        for tag_entry in artist_tags
+        if isinstance(tag_entry, dict)
+        and isinstance(tag_entry.get("name"), str)
+        and not _is_unknown(tag_entry.get("name"))
     ]
     if not valid_tags:
         return None
 
-    best = max(valid_tags, key=lambda t: int(t.get("count", 0)))
-    return str(best["name"]).strip().title()
+    top_tag: dict[str, Any] = max(
+        valid_tags, key=lambda tag_entry: int(tag_entry.get("count", 0))
+    )
+    return str(top_tag["name"]).strip().title()
 
 
 def lookup_artist_genre(artist: str) -> str | None:
     """Make a best-faith effort to look up an artist's genre via public APIs."""
-    clean = artist.strip()
-    if not clean or clean.lower() == "unknown artist":
+    cleaned_artist: str = artist.strip()
+    if not cleaned_artist or cleaned_artist.lower() == "unknown artist":
         return None
-    return _lookup_itunes_genre(clean) or _lookup_musicbrainz_genre(clean)
+    return _lookup_itunes_genre(cleaned_artist) or _lookup_musicbrainz_genre(
+        cleaned_artist
+    )
 
 
 def sync_artist_genre_cache() -> dict[str, ArtistGenre]:
@@ -260,129 +294,147 @@ def sync_artist_genre_cache() -> dict[str, ArtistGenre]:
 
     Manual overrides set by the user are always preserved across runs.
     """
-    tracks = db.session.scalars(select(Track)).all()
-    artist_genres_seen: dict[str, Counter[str]] = defaultdict(Counter)
-    all_artists: set[str] = set()
+    all_tracks: list[Track] = list(db.session.scalars(select(Track)).all())
+    genres_by_artist: dict[str, Counter[str]] = defaultdict(Counter)
+    discovered_artists: set[str] = set()
 
-    for track in tracks:
-        artist = (track.artist or "").strip()
-        if not artist:
+    for track in all_tracks:
+        artist_name: str = (track.artist or "").strip()
+        if not artist_name:
             continue
-        all_artists.add(artist)
+        discovered_artists.add(artist_name)
         if not _is_unknown(track.genre):
             assert track.genre is not None
-            artist_genres_seen[artist][track.genre.strip()] += 1
+            genres_by_artist[artist_name][track.genre.strip()] += 1
 
-    existing_rows = db.session.scalars(select(ArtistGenre)).all()
-    cache: dict[str, ArtistGenre] = {row.artist: row for row in existing_rows}
+    existing_rows: list[ArtistGenre] = list(
+        db.session.scalars(select(ArtistGenre)).all()
+    )
+    cache_by_artist: dict[str, ArtistGenre] = {row.artist: row for row in existing_rows}
 
-    changed = False
-    for artist in sorted(all_artists):
-        counts = artist_genres_seen.get(artist)
-        discovered: str | None = None
-        if counts:
-            discovered = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0].lower()))[
-                0
-            ][0]
+    has_changes: bool = False
+    for artist_name in sorted(discovered_artists):
+        genre_counts: Counter[str] | None = genres_by_artist.get(artist_name)
+        dominant_genre: str | None = None
+        if genre_counts:
+            ranked_genres: list[tuple[str, int]] = sorted(
+                genre_counts.items(),
+                key=lambda item: (-item[1], item[0].lower()),
+            )
+            dominant_genre = ranked_genres[0][0]
 
-        entry = cache.get(artist)
-        if entry is None:
-            new_entry = ArtistGenre(
-                artist=artist,
-                genre=discovered or UNKNOWN_GENRE,
-                source="tag" if discovered else "unknown",
+        cached_entry: ArtistGenre | None = cache_by_artist.get(artist_name)
+        if cached_entry is None:
+            new_entry: ArtistGenre = ArtistGenre(
+                artist=artist_name,
+                genre=dominant_genre or UNKNOWN_GENRE,
+                source="tag" if dominant_genre else "unknown",
             )
             db.session.add(new_entry)
-            cache[artist] = new_entry
-            changed = True
-        elif entry.source != "manual" and _is_unknown(entry.genre) and discovered:
-            entry.genre = discovered
-            entry.source = "tag"
-            changed = True
+            cache_by_artist[artist_name] = new_entry
+            has_changes = True
+        elif (
+            cached_entry.source != "manual"
+            and _is_unknown(cached_entry.genre)
+            and dominant_genre
+        ):
+            cached_entry.genre = dominant_genre
+            cached_entry.source = "tag"
+            has_changes = True
 
-    if changed:
+    if has_changes:
         try:
             db.session.commit()
-        except SQLAlchemyError as exc:
+        except SQLAlchemyError as error:
             db.session.rollback()
-            raise ValueError(f"Unable to update global genre cache: {exc}") from exc
+            raise ValueError(f"Unable to update global genre cache: {error}") from error
         export_genre_cache_to_json()
 
-    return cache
+    return cache_by_artist
 
 
 def set_artist_genre(artist: str, genre: str) -> ArtistGenre:
     """Set or edit an artist's genre in the global cache and update their tracks."""
-    clean_artist = artist.strip()
-    clean_genre = genre.strip()
-    if not clean_artist:
+    cleaned_artist: str = artist.strip()
+    cleaned_genre: str = genre.strip()
+    if not cleaned_artist:
         raise ValueError("Artist name is required.")
-    if not clean_genre:
+    if not cleaned_genre:
         raise ValueError("Genre is required.")
 
-    entry = db.session.scalars(
-        select(ArtistGenre).where(ArtistGenre.artist == clean_artist)
+    cached_entry: ArtistGenre | None = db.session.scalars(
+        select(ArtistGenre).where(ArtistGenre.artist == cleaned_artist)
     ).first()
-    if entry is None:
-        entry = ArtistGenre(artist=clean_artist, genre=clean_genre, source="manual")
-        db.session.add(entry)
+    if cached_entry is None:
+        cached_entry = ArtistGenre(
+            artist=cleaned_artist, genre=cleaned_genre, source="manual"
+        )
+        db.session.add(cached_entry)
     else:
-        entry.genre = clean_genre
-        entry.source = "manual"
+        cached_entry.genre = cleaned_genre
+        cached_entry.source = "manual"
 
-    tracks = db.session.scalars(select(Track).where(Track.artist == clean_artist)).all()
-    for track in tracks:
-        track.genre = clean_genre
+    artist_tracks: list[Track] = list(
+        db.session.scalars(select(Track).where(Track.artist == cleaned_artist)).all()
+    )
+    for track in artist_tracks:
+        track.genre = cleaned_genre
 
     try:
         db.session.commit()
-    except SQLAlchemyError as exc:
+    except SQLAlchemyError as error:
         db.session.rollback()
-        raise ValueError(f"Unable to save genre for '{clean_artist}': {exc}") from exc
+        raise ValueError(
+            f"Unable to save genre for '{cleaned_artist}': {error}"
+        ) from error
 
     export_genre_cache_to_json()
-    return entry
+    return cached_entry
 
 
 def bulk_set_artist_genres(updates: list[tuple[str, str]]) -> int:
     """Apply multiple artist genre updates atomically in the global cache and tracks."""
-    cleaned: list[tuple[str, str]] = []
-    for artist, genre in updates:
-        clean_artist = artist.strip()
-        clean_genre = genre.strip()
-        if clean_artist and clean_genre:
-            cleaned.append((clean_artist, clean_genre))
+    normalized_updates: list[tuple[str, str]] = []
+    for raw_artist, raw_genre in updates:
+        cleaned_artist: str = raw_artist.strip()
+        cleaned_genre: str = raw_genre.strip()
+        if cleaned_artist and cleaned_genre:
+            normalized_updates.append((cleaned_artist, cleaned_genre))
 
-    if not cleaned:
+    if not normalized_updates:
         return 0
 
-    existing_entries = {
+    existing_by_artist: dict[str, ArtistGenre] = {
         row.artist: row for row in db.session.scalars(select(ArtistGenre)).all()
     }
-    updated_count = 0
+    updated_count: int = 0
 
-    for clean_artist, clean_genre in cleaned:
-        entry = existing_entries.get(clean_artist)
-        if entry is None:
-            entry = ArtistGenre(artist=clean_artist, genre=clean_genre, source="manual")
-            db.session.add(entry)
-            existing_entries[clean_artist] = entry
+    for cleaned_artist, cleaned_genre in normalized_updates:
+        cached_entry: ArtistGenre | None = existing_by_artist.get(cleaned_artist)
+        if cached_entry is None:
+            cached_entry = ArtistGenre(
+                artist=cleaned_artist, genre=cleaned_genre, source="manual"
+            )
+            db.session.add(cached_entry)
+            existing_by_artist[cleaned_artist] = cached_entry
         else:
-            entry.genre = clean_genre
-            entry.source = "manual"
+            cached_entry.genre = cleaned_genre
+            cached_entry.source = "manual"
 
-        tracks = db.session.scalars(
-            select(Track).where(Track.artist == clean_artist)
-        ).all()
-        for track in tracks:
-            track.genre = clean_genre
+        artist_tracks: list[Track] = list(
+            db.session.scalars(
+                select(Track).where(Track.artist == cleaned_artist)
+            ).all()
+        )
+        for track in artist_tracks:
+            track.genre = cleaned_genre
         updated_count += 1
 
     try:
         db.session.commit()
-    except SQLAlchemyError as exc:
+    except SQLAlchemyError as error:
         db.session.rollback()
-        raise ValueError(f"Unable to save bulk genre updates: {exc}") from exc
+        raise ValueError(f"Unable to save bulk genre updates: {error}") from error
 
     export_genre_cache_to_json()
     return updated_count
@@ -392,74 +444,156 @@ def resolve_missing_or_listed_genres(
     *,
     artist_names: set[str] | None = None,
     lookup_fn: Callable[[str], str | None] = lookup_artist_genre,
-) -> dict[str, int]:
+) -> GenreLookupStatistics:
     """Attempt best-effort genre lookup for unknown or user-listed genre artists."""
-    cache = sync_artist_genre_cache()
-    rule_names = {rule.genre_name.strip().lower() for rule in list_lookup_genre_rules()}
+    cache_by_artist: dict[str, ArtistGenre] = sync_artist_genre_cache()
+    flagged_genre_names: set[str] = {
+        rule.genre_name.strip().lower() for rule in list_lookup_genre_rules()
+    }
 
-    attempted = 0
-    resolved = 0
-    unresolved = 0
+    attempted_count: int = 0
+    resolved_count: int = 0
+    unresolved_count: int = 0
 
-    for artist, entry in sorted(cache.items()):
-        if artist_names is not None and artist not in artist_names:
+    for artist_name, cached_entry in sorted(cache_by_artist.items()):
+        if artist_names is not None and artist_name not in artist_names:
             continue
 
-        current_lower = entry.genre.strip().lower()
-        needs_lookup = _is_unknown(entry.genre) or current_lower in rule_names
+        current_genre_lower: str = cached_entry.genre.strip().lower()
+        needs_lookup: bool = (
+            _is_unknown(cached_entry.genre)
+            or current_genre_lower in flagged_genre_names
+        )
         if not needs_lookup:
             continue
 
-        attempted += 1
-        found = lookup_fn(artist)
-        if found and not _is_unknown(found) and found.strip().lower() not in rule_names:
-            clean_found = found.strip()
-            entry.genre = clean_found
-            entry.source = "lookup"
-            tracks = db.session.scalars(
-                select(Track).where(Track.artist == artist)
-            ).all()
-            for track in tracks:
+        attempted_count += 1
+        looked_up_genre: str | None = lookup_fn(artist_name)
+        if (
+            looked_up_genre
+            and not _is_unknown(looked_up_genre)
+            and looked_up_genre.strip().lower() not in flagged_genre_names
+        ):
+            cleaned_genre: str = looked_up_genre.strip()
+            cached_entry.genre = cleaned_genre
+            cached_entry.source = "lookup"
+            artist_tracks: list[Track] = list(
+                db.session.scalars(
+                    select(Track).where(Track.artist == artist_name)
+                ).all()
+            )
+            for track in artist_tracks:
                 if (
                     _is_unknown(track.genre)
-                    or (track.genre or "").strip().lower() in rule_names
+                    or (track.genre or "").strip().lower() in flagged_genre_names
                 ):
-                    track.genre = clean_found
-            resolved += 1
+                    track.genre = cleaned_genre
+            resolved_count += 1
         else:
-            unresolved += 1
+            unresolved_count += 1
 
-    if resolved > 0:
+    if resolved_count > 0:
         try:
             db.session.commit()
-        except SQLAlchemyError as exc:
+        except SQLAlchemyError as error:
             db.session.rollback()
-            raise ValueError(f"Unable to save looked-up genres: {exc}") from exc
+            raise ValueError(f"Unable to save looked-up genres: {error}") from error
         export_genre_cache_to_json()
 
     return {
-        "attempted": attempted,
-        "resolved": resolved,
-        "unresolved": unresolved,
+        "attempted": attempted_count,
+        "resolved": resolved_count,
+        "unresolved": unresolved_count,
     }
 
 
-def build_run_report(run: ProcessRun) -> dict[str, Any]:
-    """Build the grouped artist + global genre report for a processed run."""
-    cache = sync_artist_genre_cache()
-    rule_names = {rule.genre_name.strip().lower() for rule in list_lookup_genre_rules()}
+def _build_top_groups(artist_rows: list[RunArtistRow]) -> list[TopGroupEntry]:
+    """Return the Top 10 groups/artists ranked by track count."""
+    ranked_artists: list[RunArtistRow] = sorted(
+        artist_rows,
+        key=lambda row: (-row["track_count"], row["artist"].lower()),
+    )[:10]
+    return [
+        {
+            "name": row["artist"],
+            "count": row["track_count"],
+            "albums": row["album_count"],
+        }
+        for row in ranked_artists
+    ]
 
-    artist_rows: list[dict[str, Any]] = []
+
+def _build_top_genres(
+    run: ProcessRun,
+    artist_rows: list[RunArtistRow],
+    cache_by_artist: dict[str, ArtistGenre],
+) -> list[TopGenreEntry]:
+    """Return the Top 10 genres across the run ranked by track count."""
+    genre_track_counts: Counter[str] = Counter()
+    if run.tracks:
+        for run_track in run.tracks:
+            cached_entry: ArtistGenre | None = cache_by_artist.get(run_track.artist)
+            genre_label: str = (
+                cached_entry.genre if cached_entry is not None else UNKNOWN_GENRE
+            )
+            genre_track_counts[genre_label] += 1
+    else:
+        for row in artist_rows:
+            genre_track_counts[row["genre"]] += row["track_count"]
+
+    ranked_genres: list[tuple[str, int]] = sorted(
+        genre_track_counts.items(),
+        key=lambda item: (-item[1], item[0].lower()),
+    )[:10]
+    return [{"name": genre_name, "count": count} for genre_name, count in ranked_genres]
+
+
+def _build_top_release_years(
+    run: ProcessRun,
+) -> tuple[list[TopReleaseYearEntry], int]:
+    """Return the Top 10 release years and count of tracks missing a release year."""
+    year_counts: Counter[int] = Counter()
+    unknown_year_count: int = 0
+    for run_track in run.tracks:
+        if run_track.release_year is not None:
+            year_counts[run_track.release_year] += 1
+        else:
+            unknown_year_count += 1
+
+    ranked_years: list[tuple[int, int]] = sorted(
+        year_counts.items(),
+        key=lambda item: (-item[1], -item[0]),
+    )[:10]
+    top_years: list[TopReleaseYearEntry] = [
+        {"year": release_year, "count": count} for release_year, count in ranked_years
+    ]
+    return top_years, unknown_year_count
+
+
+def build_run_report(run: ProcessRun) -> RunReportData:
+    """Build the grouped artist, Top 10 summary, and track hash report for a run."""
+    cache_by_artist: dict[str, ArtistGenre] = sync_artist_genre_cache()
+    flagged_genre_names: set[str] = {
+        rule.genre_name.strip().lower() for rule in list_lookup_genre_rules()
+    }
+
+    artist_rows: list[RunArtistRow] = []
     genre_counts: Counter[str] = Counter()
-    unknown_count = 0
-    lookup_eligible_count = 0
+    unknown_count: int = 0
+    lookup_eligible_count: int = 0
 
-    for item in run.artists:
-        cached = cache.get(item.artist)
-        genre_value = cached.genre if cached is not None else UNKNOWN_GENRE
-        source_value = cached.source if cached is not None else "unknown"
-        is_unknown = _is_unknown(genre_value)
-        is_lookup_eligible = is_unknown or genre_value.strip().lower() in rule_names
+    for artist_summary in run.artists:
+        cached_entry: ArtistGenre | None = cache_by_artist.get(artist_summary.artist)
+        genre_value: str = (
+            cached_entry.genre if cached_entry is not None else UNKNOWN_GENRE
+        )
+        source_value: str = (
+            cached_entry.source if cached_entry is not None else "unknown"
+        )
+        is_unknown: bool = _is_unknown(genre_value)
+        is_lookup_eligible: bool = (
+            is_unknown or genre_value.strip().lower() in flagged_genre_names
+        )
         if is_unknown:
             unknown_count += 1
         if is_lookup_eligible:
@@ -467,9 +601,9 @@ def build_run_report(run: ProcessRun) -> dict[str, Any]:
         genre_counts[genre_value] += 1
         artist_rows.append(
             {
-                "artist": item.artist,
-                "track_count": item.track_count,
-                "album_count": item.album_count,
+                "artist": artist_summary.artist,
+                "track_count": artist_summary.track_count,
+                "album_count": artist_summary.album_count,
                 "genre": genre_value,
                 "source": source_value,
                 "is_unknown": is_unknown,
@@ -477,71 +611,40 @@ def build_run_report(run: ProcessRun) -> dict[str, Any]:
             }
         )
 
-    genre_breakdown = sorted(
-        genre_counts.items(), key=lambda kv: (-kv[1], kv[0].lower())
+    genre_breakdown: list[tuple[str, int]] = sorted(
+        genre_counts.items(),
+        key=lambda item: (-item[1], item[0].lower()),
     )
 
-    hash_counts = Counter(item.track_hash for item in run.tracks)
-    duplicate_hashes = {h for h, cnt in hash_counts.items() if cnt > 1}
-    track_rows = [
+    hash_counts: Counter[str] = Counter(
+        run_track.track_hash for run_track in run.tracks
+    )
+    duplicate_hashes: set[str] = {
+        track_hash for track_hash, count in hash_counts.items() if count > 1
+    }
+    track_rows: list[RunTrackRow] = [
         {
-            "artist": item.artist,
-            "album": item.album or "",
-            "title": item.title,
-            "disc": item.disc,
-            "track_number": item.track_number,
-            "extension": item.extension or "",
-            "release_year": item.release_year,
-            "file_location": item.file_location,
-            "track_hash": item.track_hash,
-            "is_duplicate": item.track_hash in duplicate_hashes,
+            "artist": run_track.artist,
+            "album": run_track.album or "",
+            "title": run_track.title,
+            "disc": run_track.disc,
+            "track_number": run_track.track_number,
+            "extension": run_track.extension or "",
+            "release_year": run_track.release_year,
+            "file_location": run_track.file_location,
+            "track_hash": run_track.track_hash,
+            "is_duplicate": run_track.track_hash in duplicate_hashes,
         }
-        for item in run.tracks
+        for run_track in run.tracks
     ]
 
-    top_groups = [
-        {
-            "name": row["artist"],
-            "count": row["track_count"],
-            "albums": row["album_count"],
-        }
-        for row in sorted(
-            artist_rows,
-            key=lambda r: (-int(r["track_count"]), str(r["artist"]).lower()),
-        )[:10]
-    ]
-
-    track_genre_counts: Counter[str] = Counter()
-    if run.tracks:
-        for item in run.tracks:
-            cached = cache.get(item.artist)
-            g_val = cached.genre if cached is not None else UNKNOWN_GENRE
-            track_genre_counts[g_val] += 1
-    else:
-        for row in artist_rows:
-            track_genre_counts[str(row["genre"])] += int(row["track_count"])
-
-    top_genres = [
-        {"name": name, "count": count}
-        for name, count in sorted(
-            track_genre_counts.items(), key=lambda kv: (-kv[1], kv[0].lower())
-        )[:10]
-    ]
-
-    year_counts: Counter[int] = Counter()
-    unknown_year_count = 0
-    for item in run.tracks:
-        if item.release_year is not None:
-            year_counts[item.release_year] += 1
-        else:
-            unknown_year_count += 1
-
-    top_release_years = [
-        {"year": year, "count": count}
-        for year, count in sorted(year_counts.items(), key=lambda kv: (-kv[1], -kv[0]))[
-            :10
-        ]
-    ]
+    top_groups: list[TopGroupEntry] = _build_top_groups(artist_rows)
+    top_genres: list[TopGenreEntry] = _build_top_genres(
+        run, artist_rows, cache_by_artist
+    )
+    top_release_years: list[TopReleaseYearEntry]
+    unknown_year_count: int
+    top_release_years, unknown_year_count = _build_top_release_years(run)
 
     return {
         "run": run,

@@ -1,4 +1,4 @@
-"""Flask application factory for Manage Tracks."""
+"""Flask application factory and CLI commands for Manage Tracks."""
 
 from __future__ import annotations
 
@@ -49,51 +49,32 @@ _EXTRA_TABLE_COLUMNS: dict[str, dict[str, str]] = {
 def _ensure_extra_columns() -> None:
     """Add new schema columns to existing local SQLite databases if missing."""
     inspector = inspect(db.engine)
-    tables = set(inspector.get_table_names())
-    statements: list[str] = []
-    for table_name, columns in _EXTRA_TABLE_COLUMNS.items():
-        if table_name not in tables:
+    existing_tables: set[str] = set(inspector.get_table_names())
+    alter_statements: list[str] = []
+
+    for table_name, required_columns in _EXTRA_TABLE_COLUMNS.items():
+        if table_name not in existing_tables:
             continue
-        existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
-        for col_name, col_type in columns.items():
-            if col_name not in existing_cols:
-                statements.append(
-                    f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_type}"
+        existing_column_names: set[str] = {
+            column_info["name"] for column_info in inspector.get_columns(table_name)
+        }
+        for column_name, column_definition in required_columns.items():
+            if column_name not in existing_column_names:
+                alter_statements.append(
+                    f"ALTER TABLE {table_name} ADD COLUMN "
+                    f"{column_name} {column_definition}"
                 )
-    if not statements:
+
+    if not alter_statements:
         return
-    with db.engine.begin() as conn:
-        for stmt in statements:
-            conn.execute(text(stmt))
+
+    with db.engine.begin() as connection:
+        for alter_sql in alter_statements:
+            connection.execute(text(alter_sql))
 
 
-def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
-    """Create and configure the Flask application instance."""
-    app = Flask(__name__, instance_relative_config=True)
-
-    default_db_path = Path(app.instance_path) / "manage_tracks.db"
-    default_genre_cache = Path(app.instance_path) / "genre_cache.json"
-    app.config.from_mapping(
-        SECRET_KEY=os.environ.get("SECRET_KEY", "dev-secret-key"),
-        SQLALCHEMY_DATABASE_URI=os.environ.get(
-            "DATABASE_URL", f"sqlite:///{default_db_path}"
-        ),
-        SQLALCHEMY_TRACK_MODIFICATIONS=False,
-        GENRE_CACHE_FILE=os.environ.get("GENRE_CACHE_FILE", str(default_genre_cache)),
-    )
-
-    if test_config is not None:
-        app.config.from_mapping(test_config)
-
-    Path(app.instance_path).mkdir(parents=True, exist_ok=True)
-
-    db.init_app(app)
-    register_blueprints(app)
-
-    with app.app_context():
-        db.create_all()
-        _ensure_extra_columns()
-        init_genre_cache_file()
+def _register_cli_commands(app: Flask) -> None:
+    """Register Flask CLI commands on the application instance."""
 
     @app.cli.command("reset-db")
     def reset_db_command() -> None:
@@ -102,10 +83,44 @@ def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
         db.create_all()
         click.echo("Database reset complete.")
 
-    return app
+
+def create_app(test_config: Mapping[str, Any] | None = None) -> Flask:
+    """Create and configure the Flask application instance."""
+    application: Flask = Flask(__name__, instance_relative_config=True)
+
+    default_database_path: Path = Path(application.instance_path) / "manage_tracks.db"
+    default_genre_cache_path: Path = (
+        Path(application.instance_path) / "genre_cache.json"
+    )
+    application.config.from_mapping(
+        SECRET_KEY=os.environ.get("SECRET_KEY", "dev-secret-key"),
+        SQLALCHEMY_DATABASE_URI=os.environ.get(
+            "DATABASE_URL", f"sqlite:///{default_database_path}"
+        ),
+        SQLALCHEMY_TRACK_MODIFICATIONS=False,
+        GENRE_CACHE_FILE=os.environ.get(
+            "GENRE_CACHE_FILE", str(default_genre_cache_path)
+        ),
+    )
+
+    if test_config is not None:
+        application.config.from_mapping(test_config)
+
+    Path(application.instance_path).mkdir(parents=True, exist_ok=True)
+
+    db.init_app(application)
+    register_blueprints(application)
+    _register_cli_commands(application)
+
+    with application.app_context():
+        db.create_all()
+        _ensure_extra_columns()
+        init_genre_cache_file()
+
+    return application
 
 
 def main() -> None:
     """Run the Flask development server via the console script entry point."""
-    app = create_app()
-    app.run(debug=True)
+    application: Flask = create_app()
+    application.run(debug=True)
