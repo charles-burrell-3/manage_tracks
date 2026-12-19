@@ -1,0 +1,212 @@
+{% extends "report_embed_base.html" %}
+{% from "macros/ui.html" import empty_state %}
+
+{% block title %}Favorite Statuses · Manage Tracks{% endblock %}
+
+{% block content %}
+  {% if report.total_tracks > 0 %}
+    {# --- Overview Section (before song listings) --- #}
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-md-3">
+        <div class="card shadow-sm h-100">
+          <div class="card-body py-2 px-3">
+            <div class="text-body-secondary">Total Songs</div>
+            <div class="h5 mb-0 fw-semibold">{{ report.total_tracks }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card shadow-sm h-100 border-warning-subtle">
+          <div class="card-body py-2 px-3">
+            <div class="text-body-secondary">
+              <i class="bi bi-star-fill text-warning me-1" aria-hidden="true"></i>Favorited
+            </div>
+            <div class="h5 mb-0 fw-semibold text-warning-emphasis">{{ report.favorited_count }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card shadow-sm h-100 border-danger-subtle">
+          <div class="card-body py-2 px-3">
+            <div class="text-body-secondary">
+              <i class="bi bi-hand-thumbs-down-fill text-danger me-1" aria-hidden="true"></i>Disliked
+            </div>
+            <div class="h5 mb-0 fw-semibold text-danger">{{ report.disliked_count }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card shadow-sm h-100">
+          <div class="card-body py-2 px-3">
+            <div class="text-body-secondary">Unmarked · Last Synced</div>
+            <div class="d-flex justify-content-between align-items-baseline gap-1">
+              <span class="h5 mb-0 fw-semibold">{{ report.unmarked_count }}</span>
+              <span class="font-monospace text-body-secondary">
+                {{ report.last_synced_at.strftime("%Y-%m-%d %H:%M") if report.last_synced_at else "Never" }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-transparent d-flex justify-content-between align-items-center py-2">
+        <h2 class="h6 mb-0">
+          <i class="bi bi-bar-chart-fill me-1 text-primary" aria-hidden="true"></i>
+          Favorite Status Overview
+        </h2>
+        <span class="text-body-secondary">{{ report.total_artists }} distinct artists</span>
+      </div>
+      <div class="card-body pb-2 pt-3">
+        <div class="progress-stacked mb-3" style="height: 0.75rem;" aria-label="Favorite status distribution">
+          {% for row in report.overview %}
+            {% if row.percentage > 0 %}
+              <div
+                class="progress"
+                role="progressbar"
+                aria-label="{{ row.label }}: {{ row.percentage }}%"
+                aria-valuenow="{{ row.percentage }}"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                style="width: {{ row.percentage }}%"
+              >
+                <div
+                  class="progress-bar {% if row.status == 'favorited' %}bg-warning{% elif row.status == 'disliked' %}bg-danger{% else %}bg-secondary{% endif %}"
+                ></div>
+              </div>
+            {% endif %}
+          {% endfor %}
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-end">Songs</th>
+              <th scope="col" class="text-end">% of Library</th>
+              <th scope="col" class="text-end">Artists</th>
+              <th scope="col" class="text-end">Albums</th>
+              <th scope="col" class="d-none d-md-table-cell">Top Artists</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in report.overview %}
+              <tr class="{% if status_filter == row.status %}table-primary{% endif %}">
+                <td class="fw-semibold">
+                  <a
+                    href="{{ url_for('favorites.favorites_report_frame', status=row.status) }}"
+                    class="text-decoration-none d-inline-flex align-items-center gap-1"
+                  >
+                    {% if row.status == 'favorited' %}
+                      <span class="badge text-bg-warning">
+                        <i class="bi bi-star-fill me-1" aria-hidden="true"></i>{{ row.label }}
+                      </span>
+                    {% elif row.status == 'disliked' %}
+                      <span class="badge text-bg-danger">
+                        <i class="bi bi-hand-thumbs-down-fill me-1" aria-hidden="true"></i>{{ row.label }}
+                      </span>
+                    {% else %}
+                      <span class="badge text-bg-secondary">{{ row.label }}</span>
+                    {% endif %}
+                  </a>
+                </td>
+                <td class="text-end font-monospace fw-semibold">{{ row.track_count }}</td>
+                <td class="text-end font-monospace">{{ "%.1f"|format(row.percentage) }}%</td>
+                <td class="text-end font-monospace">{{ row.artist_count }}</td>
+                <td class="text-end font-monospace">{{ row.album_count }}</td>
+                <td class="d-none d-md-table-cell text-body-secondary">
+                  {{ row.top_artists | join(", ") if row.top_artists else "—" }}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {# --- Song Listings Section --- #}
+    <div class="card shadow-sm">
+      <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2 py-2">
+        <h2 class="h6 mb-0">
+          <i class="bi bi-music-note-list me-1 text-primary" aria-hidden="true"></i>
+          Song Listings
+        </h2>
+        <div class="d-flex flex-wrap align-items-center gap-1">
+          <a
+            href="{{ url_for('favorites.favorites_report_frame', status='all') }}"
+            class="btn btn-sm py-0 px-2 {{ 'btn-primary' if status_filter == 'all' else 'btn-outline-secondary' }}"
+          >
+            All ({{ report.total_tracks }})
+          </a>
+          <a
+            href="{{ url_for('favorites.favorites_report_frame', status='favorited') }}"
+            class="btn btn-sm py-0 px-2 {{ 'btn-warning' if status_filter == 'favorited' else 'btn-outline-warning' }}"
+          >
+            Favorited ({{ report.favorited_count }})
+          </a>
+          <a
+            href="{{ url_for('favorites.favorites_report_frame', status='disliked') }}"
+            class="btn btn-sm py-0 px-2 {{ 'btn-danger' if status_filter == 'disliked' else 'btn-outline-danger' }}"
+          >
+            Disliked ({{ report.disliked_count }})
+          </a>
+          <a
+            href="{{ url_for('favorites.favorites_report_frame', status='none') }}"
+            class="btn btn-sm py-0 px-2 {{ 'btn-secondary' if status_filter == 'none' else 'btn-outline-secondary' }}"
+          >
+            Unmarked ({{ report.unmarked_count }})
+          </a>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Status</th>
+              <th scope="col">Artist</th>
+              <th scope="col">Album</th>
+              <th scope="col">Title</th>
+              <th scope="col" class="d-none d-lg-table-cell">Genre</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for track in report.tracks %}
+              <tr>
+                <td class="text-nowrap">
+                  {% if track.favorite_status == 'favorited' %}
+                    <span class="badge text-bg-warning">
+                      <i class="bi bi-star-fill me-1" aria-hidden="true"></i>{{ track.status_label }}
+                    </span>
+                  {% elif track.favorite_status == 'disliked' %}
+                    <span class="badge text-bg-danger">
+                      <i class="bi bi-hand-thumbs-down-fill me-1" aria-hidden="true"></i>{{ track.status_label }}
+                    </span>
+                  {% else %}
+                    <span class="badge text-bg-secondary">{{ track.status_label }}</span>
+                  {% endif %}
+                </td>
+                <td class="fw-medium">{{ track.artist }}</td>
+                <td class="text-body-secondary">{{ track.album or "—" }}</td>
+                <td>{{ track.title }}</td>
+                <td class="d-none d-lg-table-cell text-body-secondary">{{ track.genre or "—" }}</td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="5" class="text-center text-body-secondary py-3">
+                  No songs match the selected favorite status.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    {{ empty_state(
+      "No favorite statuses synced yet",
+      "Click 'Sync from Apple Music' above to fetch Favorited, Disliked, and Unmarked songs from Apple Music."
+    ) }}
+  {% endif %}
+{% endblock %}

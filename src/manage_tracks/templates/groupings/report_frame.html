@@ -1,0 +1,154 @@
+{% extends "report_embed_base.html" %}
+{% from "macros/ui.html" import empty_state %}
+
+{% block title %}iTunes Groupings Report · Manage Tracks{% endblock %}
+
+{% block content %}
+  <div class="row g-2 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body py-2 px-3">
+          <div class="text-body-secondary">Groupings</div>
+          <div class="h5 mb-0 fw-semibold">{{ report.total_groupings }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body py-2 px-3">
+          <div class="text-body-secondary">Grouped Tracks</div>
+          <div class="h5 mb-0 fw-semibold">{{ report.total_tracks }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body py-2 px-3">
+          <div class="text-body-secondary">Artists</div>
+          <div class="h5 mb-0 fw-semibold">{{ report.total_artists }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card shadow-sm h-100">
+        <div class="card-body py-2 px-3">
+          <div class="text-body-secondary">Last Synced</div>
+          <div class="fw-semibold font-monospace">
+            {% if report.last_synced_at %}
+              {{ report.last_synced_at.strftime("%Y-%m-%d %H:%M") }}
+            {% else %}
+              Never
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if report.groupings %}
+    <div class="card shadow-sm mb-3">
+      <div class="card-header bg-transparent d-flex justify-content-between align-items-center py-2">
+        <h2 class="h6 mb-0">
+          <i class="bi bi-collection me-1 text-primary" aria-hidden="true"></i>
+          All Groupings
+        </h2>
+        <div class="d-flex align-items-center gap-2">
+          {% if grouping_filter %}
+            <a
+              href="{{ url_for('groupings.groupings_report_frame', run_id=selected_run.id if selected_run else None) }}"
+              class="btn btn-outline-secondary btn-sm py-0 px-2"
+            >
+              Clear Filter ({{ grouping_filter }})
+            </a>
+          {% endif %}
+          <span class="badge text-bg-secondary">{{ report.total_groupings }}</span>
+        </div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Grouping</th>
+              <th scope="col" class="text-end">Tracks</th>
+              <th scope="col" class="text-end">Artists</th>
+              <th scope="col" class="text-end">Albums</th>
+              <th scope="col" class="d-none d-md-table-cell">Top Artists</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in report.groupings %}
+              <tr class="{% if grouping_filter and grouping_filter.lower() == row.grouping.lower() %}table-primary{% endif %}">
+                <td class="fw-semibold">
+                  <a
+                    href="{{ url_for('groupings.groupings_report_frame', run_id=selected_run.id if selected_run else None, grouping=row.grouping) }}"
+                    class="text-decoration-none"
+                  >
+                    {{ row.grouping }}
+                  </a>
+                </td>
+                <td class="text-end font-monospace fw-semibold">{{ row.track_count }}</td>
+                <td class="text-end font-monospace">{{ row.artist_count }}</td>
+                <td class="text-end font-monospace">{{ row.album_count }}</td>
+                <td class="d-none d-md-table-cell text-body-secondary">
+                  {{ row.artists | join(", ") }}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card shadow-sm">
+      <div class="card-header bg-transparent d-flex justify-content-between align-items-center py-2">
+        <h2 class="h6 mb-0">
+          <i class="bi bi-music-note-list me-1 text-primary" aria-hidden="true"></i>
+          {% if grouping_filter %}
+            Tracks in "{{ grouping_filter }}"
+          {% else %}
+            All Grouped Tracks
+          {% endif %}
+        </h2>
+        <span class="badge text-bg-secondary">{{ report.tracks | length }}</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Grouping</th>
+              <th scope="col">Artist</th>
+              <th scope="col">Album</th>
+              <th scope="col">Title</th>
+              <th scope="col" class="d-none d-lg-table-cell">Location</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for track in report.tracks %}
+              <tr>
+                <td><span class="badge text-bg-primary">{{ track.grouping }}</span></td>
+                <td class="fw-medium">{{ track.artist }}</td>
+                <td class="text-body-secondary">{{ track.album or "—" }}</td>
+                <td>{{ track.title }}</td>
+                <td class="d-none d-lg-table-cell font-monospace text-body-secondary text-break">
+                  {{ track.file_location or "—" }}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {% else %}
+    {% if report.last_synced_at %}
+      {{ empty_state(
+        "No matching groupings found",
+        "No Apple Music tracks with groupings matched this scope. Try switching to Global or refreshing from Apple Music."
+      ) }}
+    {% else %}
+      {{ empty_state(
+        "No iTunes groupings synced yet",
+        "Click 'Sync from Apple Music' above to read your macOS Apple Music library via iTunesLibrary and populate this report."
+      ) }}
+    {% endif %}
+  {% endif %}
+{% endblock %}

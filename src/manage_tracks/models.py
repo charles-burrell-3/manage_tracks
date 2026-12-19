@@ -272,3 +272,55 @@ class ProcessRunArtist(db.Model):
             f"<ProcessRunArtist run_id={self.process_run_id!r} "
             f"artist={self.artist!r} tracks={self.track_count!r}>"
         )
+
+
+class ItunesTrackGrouping(db.Model):
+    """Stores an iTunes / Apple Music track grouping synced via AppleScript."""
+
+    __tablename__ = "itunes_track_groupings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    grouping: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    artist: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
+    normalized_artist: Mapped[str] = mapped_column(
+        String(150), nullable=False, index=True
+    )
+    album: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    file_location: Mapped[str | None] = mapped_column(
+        String(1024), nullable=True, index=True
+    )
+    synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<ItunesTrackGrouping grouping={self.grouping!r} "
+            f"artist={self.artist!r} title={self.title!r}>"
+        )
+
+
+class ItunesTrackFavorite(db.Model):
+    """Stores an Apple Music track's favorite status (favorited, disliked, none)."""
+
+    __tablename__ = "itunes_track_favorites"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    favorite_status: Mapped[str] = mapped_column(String(24), nullable=False, index=True)
+    artist: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
+    normalized_artist: Mapped[str] = mapped_column(
+        String(150), nullable=False, index=True
+    )
+    album: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    title: Mapped[str] = mapped_column(String(150), nullable=False)
+    genre: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utcnow, nullable=False
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"<ItunesTrackFavorite status={self.favorite_status!r} "
+            f"artist={self.artist!r} title={self.title!r}>"
+        )

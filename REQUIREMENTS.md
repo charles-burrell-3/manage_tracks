@@ -195,3 +195,30 @@ Store initial directory scan runs and processed track outputs exclusively in the
   - Enforce case-insensitive uniqueness on `ScanRun.name` both server-side (`POST /` returning HTTP 400 with alert + inline validation error) and live in the browser (`GET /api/scans/check-name?name=...` displaying an immediate Bootstrap warning alert and disabling submit when a duplicate name is entered).
 - **Delete Run Reports**:
   - Provide a delete action with confirmation modal (`POST /reports/<run_id>/delete`) on `/reports/` and `/reports/<run_id>` to remove saved run reports and their associated run tracks/artists.
+
+
+# Task 12
+
+## Overview
+Read Apple Music / iTunes track groupings directly via macOS's native `iTunesLibrary` framework (`ITLibrary` via Swift, caching a compiled native helper binary for fast subsequent syncs), persist the synced snapshot in SQLAlchemy, and present a separate compact I-Frame **iTunes Groupings Report** supporting both a global view and per-run filtering.
+
+## Requirements
+- **Native `iTunesLibrary` Integration (`itunes_groupings.py`)**:
+  - Query macOS `iTunesLibrary` (`ITLibrary(apiVersion: "1.0")`) via a compiled Swift helper cached in `instance/` (falling back to `swift -`), reading non-empty `grouping`, `artist` (normalized via `normalize_artist()`), `album`, `title`, and `location` as JSON with a configurable timeout (`MUSIC_LIBRARY_TIMEOUT`, default 120s).
+  - Persist synced entries in `ItunesTrackGrouping` (`itunes_track_groupings`) via background job manager (`GroupingSyncJobManager`, `POST /groupings/api/sync/start`, `GET /groupings/api/sync/status/<job_id>`).
+- **Separate Groupings Report (`/groupings/`)**:
+  - Render in a compact Bootstrap 5 I-Frame (`groupings/index.html` + `groupings/report_frame.html`) with a live progress indicator + elapsed timer, disabled Sync button while syncing, summary metrics, an aggregated Groupings table (track/artist/album counts and top artists, clickable to filter), and a per-track table.
+  - Support both **Global (All iTunes Groupings)** and **Per-Run** scope (`?run_id=<id>`, matching run tracks by resolved `file_location` or normalized `(artist, title)` fallback), linked from the main navbar and each Run Report.
+
+
+# Task 13
+
+## Overview
+Retrieve Apple Music songs across all favorite statuses (**Favorited**, **Disliked**, and **Unmarked**) and display them in a separate compact I-Frame view with a **Favorite Status Overview** presented before the filterable **Song Listings**.
+
+## Requirements
+- **Fast Bulk JXA Sync (`itunes_favorites.py`)**:
+  - Query Apple Music via bulk JXA (`osascript -l JavaScript`) for `name`, `artist` (normalized via `normalize_artist()`), `album`, `genre`, `favorited`, and `disliked`, persisting the snapshot in `ItunesTrackFavorite` (`itunes_track_favorites`).
+  - Run syncs through `FavoriteSyncJobManager` (`POST /favorites/api/sync/start`, `GET /favorites/api/sync/status/<job_id>`) with a live progress indicator, elapsed timer, and disabled Sync button while syncing.
+- **Separate Favorites View (`/favorites/`)**:
+  - Present a **Favorite Status Overview** (summary KPI cards, stacked distribution bar, and per-status breakdown table with song count, `% of Library`, artist count, album count, and top artists) above the filterable **Song Listings** table (`All`, `Favorited`, `Disliked`, `Unmarked`).

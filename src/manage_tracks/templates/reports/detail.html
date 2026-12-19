@@ -29,6 +29,9 @@
           </button>
         </form>
       {% endif %}
+      <a href="{{ url_for('groupings.groupings_report', run_id=report.run.id) }}" class="btn btn-outline-info btn-sm">
+        <i class="bi bi-collection me-1" aria-hidden="true"></i>Groupings Report
+      </a>
       <a href="{{ url_for('reports.genre_cache') }}" class="btn btn-outline-primary btn-sm">
         <i class="bi bi-tags me-1" aria-hidden="true"></i>Global Genre Cache
       </a>

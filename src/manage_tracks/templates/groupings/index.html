@@ -1,0 +1,156 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import report_iframe %}
+
+{% block title %}
+  {% if selected_run %}
+    Run #{{ selected_run.id }} iTunes Groupings · Manage Tracks
+  {% else %}
+    iTunes Groupings Report · Manage Tracks
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+  <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2 mb-3">
+    <div>
+      <h1 class="h4 mb-0">iTunes Groupings Report</h1>
+      <div class="text-body-secondary small">
+        {% if selected_run %}
+          Scoped to Run #{{ selected_run.id }} ({{ selected_run.display_label }})
+        {% else %}
+          Global view across all tracks with groupings synced from Apple Music
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <form
+        method="get"
+        action="{{ url_for('groupings.groupings_report') }}"
+        class="d-flex align-items-center gap-2"
+      >
+        <label for="groupingsRunScope" class="form-label small text-body-secondary mb-0 text-nowrap">
+          Scope:
+        </label>
+        <select
+          id="groupingsRunScope"
+          name="run_id"
+          class="form-select form-select-sm"
+          onchange="this.form.submit()"
+        >
+          <option value="" {% if not selected_run %}selected{% endif %}>
+            Global (All iTunes Groupings)
+          </option>
+          {% for run in runs %}
+            <option
+              value="{{ run.id }}"
+              {% if selected_run and selected_run.id == run.id %}selected{% endif %}
+            >
+              Run #{{ run.id }} — {{ run.display_label }}
+            </option>
+          {% endfor %}
+        </select>
+      </form>
+
+      <form
+        id="syncGroupingsForm"
+        method="post"
+        action="{{ url_for('groupings.sync_groupings') }}"
+        class="d-inline"
+      >
+        {% if selected_run %}
+          <input type="hidden" name="run_id" value="{{ selected_run.id }}">
+        {% endif %}
+        <button
+          id="syncGroupingsBtn"
+          type="submit"
+          class="btn btn-primary btn-sm"
+          {% if active_sync_job %}disabled{% endif %}
+        >
+          {% if active_sync_job %}
+            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Syncing&hellip;
+          {% else %}
+            <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+            {% if report.last_synced_at %}Refresh from Apple Music{% else %}Sync from Apple Music{% endif %}
+          {% endif %}
+        </button>
+      </form>
+
+      {% if selected_run %}
+        <a
+          href="{{ url_for('reports.run_report', run_id=selected_run.id) }}"
+          class="btn btn-outline-secondary btn-sm"
+        >
+          <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Run Report
+        </a>
+      {% else %}
+        <a
+          href="{{ url_for('reports.list_reports') }}"
+          class="btn btn-outline-secondary btn-sm"
+        >
+          <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>All Reports
+        </a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div
+    id="groupingsSyncProgress"
+    class="card shadow-sm mb-3 {% if not active_sync_job %}d-none{% endif %}"
+    data-start-url="{{ url_for('groupings.start_groupings_sync') }}"
+    data-status-url-template="{{ url_for('groupings.groupings_sync_status', job_id='__JOB_ID__') }}"
+    data-active-job-id="{{ active_sync_job.job_id if active_sync_job else '' }}"
+  >
+    <div class="card-body py-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="d-flex align-items-center gap-2">
+          <span
+            class="spinner-border spinner-border-sm text-primary"
+            role="status"
+            aria-hidden="true"
+            data-sync-spinner
+          ></span>
+          <strong data-sync-heading>Syncing Groupings from Apple Music&hellip;</strong>
+        </div>
+        <span class="text-body-secondary small font-monospace">
+          <i class="bi bi-stopwatch me-1" aria-hidden="true"></i>
+          <span data-sync-elapsed-label>Elapsed</span>:
+          <strong data-sync-elapsed>{{ "%.1f"|format(active_sync_job.elapsed_seconds) if active_sync_job else "0.0" }}s</strong>
+        </span>
+      </div>
+
+      <div
+        class="progress mb-2"
+        role="progressbar"
+        aria-label="Apple Music groupings sync progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="100"
+      >
+        <div
+          class="progress-bar progress-bar-striped progress-bar-animated"
+          style="width: 100%"
+          data-sync-bar
+        ></div>
+      </div>
+
+      <div class="small text-body-secondary" data-sync-stage>
+        {{ active_sync_job.stage if active_sync_job else "Reading Apple Music library via iTunesLibrary…" }}
+      </div>
+
+      <div class="alert alert-danger small mt-2 mb-0 d-none" role="alert" data-sync-error></div>
+    </div>
+  </div>
+
+  {{ report_iframe(
+    url_for(
+      'groupings.groupings_report_frame',
+      run_id=selected_run.id if selected_run else None,
+      grouping=grouping_filter or None
+    ),
+    "iTunes Groupings Report"
+  ) }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/groupings_sync.js') }}"></script>
+{% endblock %}
