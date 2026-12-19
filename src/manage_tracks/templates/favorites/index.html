@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "macros/ui.html" import report_iframe %}
+
+{% block title %}Favorite Statuses · Manage Tracks{% endblock %}
+
+{% block content %}
+  <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-2 mb-3">
+    <div>
+      <h1 class="h4 mb-0">Apple Music Favorite Statuses</h1>
+      <div class="text-body-secondary small">
+        Overview and song listings across Favorited, Disliked, and Unmarked tracks in Apple Music
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <form
+        method="get"
+        action="{{ url_for('favorites.favorites_report') }}"
+        class="d-flex align-items-center gap-2"
+      >
+        <label for="favoriteStatusFilter" class="form-label small text-body-secondary mb-0 text-nowrap">
+          Status:
+        </label>
+        <select
+          id="favoriteStatusFilter"
+          name="status"
+          class="form-select form-select-sm"
+          onchange="this.form.submit()"
+        >
+          <option value="all" {% if status_filter == 'all' %}selected{% endif %}>
+            All Statuses ({{ report.total_tracks }})
+          </option>
+          <option value="favorited" {% if status_filter == 'favorited' %}selected{% endif %}>
+            Favorited ({{ report.favorited_count }})
+          </option>
+          <option value="disliked" {% if status_filter == 'disliked' %}selected{% endif %}>
+            Disliked ({{ report.disliked_count }})
+          </option>
+          <option value="none" {% if status_filter == 'none' %}selected{% endif %}>
+            Unmarked ({{ report.unmarked_count }})
+          </option>
+        </select>
+      </form>
+
+      <form
+        id="syncFavoritesForm"
+        method="post"
+        action="{{ url_for('favorites.sync_favorites') }}"
+        class="d-inline"
+      >
+        <input type="hidden" name="status" value="{{ status_filter }}">
+        <button
+          id="syncFavoritesBtn"
+          type="submit"
+          class="btn btn-primary btn-sm"
+          {% if active_sync_job %}disabled{% endif %}
+        >
+          {% if active_sync_job %}
+            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>Syncing&hellip;
+          {% else %}
+            <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>
+            {% if report.last_synced_at %}Refresh from Apple Music{% else %}Sync from Apple Music{% endif %}
+          {% endif %}
+        </button>
+      </form>
+
+      <a
+        href="{{ url_for('groupings.groupings_report') }}"
+        class="btn btn-outline-secondary btn-sm"
+      >
+        <i class="bi bi-collection me-1" aria-hidden="true"></i>Groupings
+      </a>
+    </div>
+  </div>
+
+  <div
+    id="favoritesSyncProgress"
+    class="card shadow-sm mb-3 {% if not active_sync_job %}d-none{% endif %}"
+    data-start-url="{{ url_for('favorites.start_favorites_sync') }}"
+    data-status-url-template="{{ url_for('favorites.favorites_sync_status', job_id='__JOB_ID__') }}"
+    data-active-job-id="{{ active_sync_job.job_id if active_sync_job else '' }}"
+  >
+    <div class="card-body py-3">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="d-flex align-items-center gap-2">
+          <span
+            class="spinner-border spinner-border-sm text-primary"
+            role="status"
+            aria-hidden="true"
+            data-sync-spinner
+          ></span>
+          <strong data-sync-heading>Syncing Favorite Statuses from Apple Music&hellip;</strong>
+        </div>
+        <span class="text-body-secondary small font-monospace">
+          <i class="bi bi-stopwatch me-1" aria-hidden="true"></i>
+          <span data-sync-elapsed-label>Elapsed</span>:
+          <strong data-sync-elapsed>{{ "%.1f"|format(active_sync_job.elapsed_seconds) if active_sync_job else "0.0" }}s</strong>
+        </span>
+      </div>
+
+      <div
+        class="progress mb-2"
+        role="progressbar"
+        aria-label="Apple Music favorites sync progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow="100"
+      >
+        <div
+          class="progress-bar progress-bar-striped progress-bar-animated"
+          style="width: 100%"
+          data-sync-bar
+        ></div>
+      </div>
+
+      <div class="small text-body-secondary" data-sync-stage>
+        {{ active_sync_job.stage if active_sync_job else "Reading favorite statuses from Apple Music…" }}
+      </div>
+
+      <div class="alert alert-danger small mt-2 mb-0 d-none" role="alert" data-sync-error></div>
+    </div>
+  </div>
+
+  {{ report_iframe(
+    url_for('favorites.favorites_report_frame', status=status_filter),
+    "Apple Music Favorite Statuses Report"
+  ) }}
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='js/favorites_sync.js') }}"></script>
+{% endblock %}

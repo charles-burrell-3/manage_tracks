@@ -95,6 +95,13 @@
                       >
                         <i class="bi bi-file-earmark-bar-graph me-1" aria-hidden="true"></i>Report
                       </a>
+                      <a
+                        href="{{ url_for('groupings.groupings_report', run_id=item.run.id) }}"
+                        class="btn btn-outline-info btn-sm me-1"
+                        title="View iTunes Groupings for Run #{{ item.run.id }}"
+                      >
+                        <i class="bi bi-collection me-1" aria-hidden="true"></i>Groupings
+                      </a>
                       {% if item.run.scan_run_id %}
                         <form
                           method="post"

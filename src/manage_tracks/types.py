@@ -215,3 +215,120 @@ class DirectoryExecutionStatistics(TypedDict):
     created_count: int
     existing_count: int
     directories: list[str]
+
+
+class ItunesGroupingEntry(TypedDict):
+    """Single track grouping record fetched from Apple Music via AppleScript."""
+
+    grouping: str
+    artist: str
+    normalized_artist: str
+    album: str | None
+    title: str
+    file_location: str | None
+
+
+class GroupingSummaryRow(TypedDict):
+    """Aggregated summary row for a single iTunes grouping."""
+
+    grouping: str
+    track_count: int
+    artist_count: int
+    album_count: int
+    artists: list[str]
+
+
+class GroupingTrackRow(TypedDict):
+    """Individual track row displayed inside the iTunes Groupings Report."""
+
+    grouping: str
+    artist: str
+    album: str
+    title: str
+    file_location: str
+
+
+class GroupingsReportData(TypedDict):
+    """Complete data structure for the Task 12 iTunes Groupings Report."""
+
+    run: ProcessRun | None
+    groupings: list[GroupingSummaryRow]
+    tracks: list[GroupingTrackRow]
+    total_groupings: int
+    total_tracks: int
+    total_artists: int
+    last_synced_at: datetime | None
+
+
+class GroupingSyncJobSnapshot(TypedDict):
+    """Thread-safe progress snapshot for a background Apple Music grouping sync."""
+
+    job_id: str
+    status: str
+    stage: str
+    synced_count: int
+    total_groupings: int
+    elapsed_seconds: float
+    error_message: str | None
+
+
+class ItunesFavoriteEntry(TypedDict):
+    """Single track favorite-status entry fetched from Apple Music via JXA."""
+
+    favorite_status: str
+    artist: str
+    normalized_artist: str
+    album: str | None
+    title: str
+    genre: str | None
+
+
+class FavoriteStatusOverviewRow(TypedDict):
+    """Overview summary row for one Apple Music favorite status bucket."""
+
+    status: str
+    label: str
+    track_count: int
+    percentage: float
+    artist_count: int
+    album_count: int
+    top_artists: list[str]
+
+
+class FavoriteTrackRow(TypedDict):
+    """Individual song row displayed in the Favorite Statuses report."""
+
+    favorite_status: str
+    status_label: str
+    artist: str
+    album: str
+    title: str
+    genre: str
+
+
+class FavoritesReportData(TypedDict):
+    """Complete data structure for the Task 13 Apple Music Favorites view."""
+
+    overview: list[FavoriteStatusOverviewRow]
+    tracks: list[FavoriteTrackRow]
+    total_tracks: int
+    favorited_count: int
+    disliked_count: int
+    unmarked_count: int
+    total_artists: int
+    status_filter: str
+    last_synced_at: datetime | None
+
+
+class FavoriteSyncJobSnapshot(TypedDict):
+    """Thread-safe progress snapshot for a background Apple Music favorites sync."""
+
+    job_id: str
+    status: str
+    stage: str
+    synced_count: int
+    favorited_count: int
+    disliked_count: int
+    unmarked_count: int
+    elapsed_seconds: float
+    error_message: str | None
