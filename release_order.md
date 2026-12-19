@@ -1,4 +1,3 @@
-Last
 Mklvfkwr
 N.W.O.
 Old Man Samson

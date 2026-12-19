@@ -18,6 +18,8 @@ When tagging a new release (`git tag vX.Y.Z`), move relevant items from `[Unrele
 
 ## [Unreleased]
 
+## [v0.12.0] - 2026-12-19 — "Last" (Pre-Release)
+
 ### Added
 - Task 13: Separate **Apple Music Favorite Statuses** view (`/favorites/` and `/favorites/frame`) backed by fast bulk JXA sync (`itunes_favorites.py`, `ItunesTrackFavorite` model, `FavoriteSyncJobManager` with live progress indicator and disabled sync button), featuring a **Favorite Status Overview** (KPIs, distribution bar, per-status breakdown for Favorited, Disliked, and Unmarked) displayed above the filterable **Song Listings**.
 - Task 12: Separate **iTunes Groupings Report** (`/groupings/` and `/groupings/frame`) powered by macOS's native `iTunesLibrary` framework via a cached compiled Swift helper (`itunes_groupings.py`, `ItunesTrackGrouping` model, `GroupingSyncJobManager` with live progress indicator, elapsed timer, and disabled sync button while syncing), supporting both global and per-run scoped views linked from the navbar and Run Reports.
